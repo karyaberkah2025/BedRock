@@ -8,7 +8,7 @@ from .broker import MAX_LINE
 def _encode(reply):
     try:
         return (json.dumps(reply, separators=(",", ":")) + "\n").encode()
-    except KeyError:
+    except (TypeError, ValueError):
         return b'{"id":null,"ok":false,"error":"INTERNAL"}\n'
 
 
