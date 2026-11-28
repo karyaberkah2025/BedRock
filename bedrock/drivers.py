@@ -37,6 +37,9 @@ class QemuVM:
     def log_path(self, run):
         return os.path.join(self.workdir, f"{run}.log")
 
+    def sock_path(self, run):
+        return os.path.join(self.workdir, f"{run}.brk.sock")
+
     def _marker(self, run):
         return os.path.join(self.workdir, f"{run}.created")
 
@@ -65,6 +68,8 @@ class QemuVM:
             "-enable-kvm", "-cpu", "host", "-m", self.mem,
             "-display", "none", "-monitor", "none",
             "-serial", f"file:{self.log_path(run)}",
+            "-chardev", f"socket,id=brk,path={self.sock_path(run)},server=on,wait=off",
+            "-serial", "chardev:brk",
             "-nic", "none", "-no-reboot",
             "-kernel", self.kernel, "-initrd", self.initrd,
             "-append", "console=ttyS0 panic=-1",
@@ -92,6 +97,10 @@ class QemuVM:
             time.sleep(0.05)
         try:
             os.remove(self._marker(run))
+        except FileNotFoundError:
+            pass
+        try:
+            os.remove(self.sock_path(run))
         except FileNotFoundError:
             pass
 
