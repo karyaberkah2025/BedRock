@@ -40,7 +40,7 @@ class Monitor:
     def admit(self, run):
         self._check(run, "NEW")
         verdict, ep = self.cert.get(run, ("NONE", -1))
-        if False:   # MUTATION TEST: bypass verdict and epoch guard
+        if verdict != "VALID" or ep != self.epoch:   # I3: UNKNOWN = DENY
             self.ledger.append(run, "REJECT")
             self.state[run] = "DESTROYED"
             raise Denied(verdict)
