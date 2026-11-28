@@ -6,7 +6,7 @@ from bedrock.broker import Broker
 from bedrock.channel import serve
 
 
-def start(tmp_path, broker, timeout=5):
+def start(tmp_path, broker, timeout=2):
     path = str(tmp_path / "s.sock")
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     srv.bind(path)
