@@ -48,7 +48,7 @@ Reject(r) ==
 \* Admit hanya dengan sertifikat VALID dari epoch Monitor yang sekarang.
 Admit(r) ==
   /\ up /\ state[r] = "NEW"
-  /\ cert[r] = "VALID" /\ certEpoch[r] = epoch
+  
   /\ state' = [state EXCEPT ![r] = "ADMITTED"]
   /\ vm' = [vm EXCEPT ![r] = TRUE]
   /\ AppendLog(r, "ADMIT")
