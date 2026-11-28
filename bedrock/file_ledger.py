@@ -96,6 +96,7 @@ class FileLedger:
             if n != len(line):
                 os.ftruncate(self._fd, size)
                 raise OSError("short write")
+            os.fsync(self._fd)
         except BaseException:
             self._broken = True   # jangan coba lagi setelah gagal fsync
             raise
