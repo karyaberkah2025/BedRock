@@ -68,6 +68,8 @@ class QemuVM:
             "-enable-kvm", "-cpu", "host", "-m", self.mem,
             "-display", "none", "-monitor", "none",
             "-serial", f"file:{self.log_path(run)}",
+            "-chardev", f"socket,id=brk,path={self.sock_path(run)},server=on,wait=off",
+            "-serial", "chardev:brk",
             "-nic", "none", "-no-reboot",
             "-kernel", self.kernel, "-initrd", self.initrd,
             "-append", "console=ttyS0 panic=-1",
