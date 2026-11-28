@@ -98,6 +98,7 @@ class FileLedger:
                 raise OSError("short write")
             os.fsync(self._fd)
         except BaseException:
+            self._broken = True   # jangan coba lagi setelah gagal fsync
             raise
         self._entries.append(entry)
 
