@@ -41,6 +41,11 @@ class FileLedger:
         self._fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
         os.fchmod(self._fd, 0o600)
         try:
+            fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(self._fd)
+            raise LedgerLocked(path)
+        try:
             if not existed:
                 self._fsync_dir()
             self._load()
