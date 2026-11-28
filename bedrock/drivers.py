@@ -47,7 +47,7 @@ class QemuVM:
                 continue
             try:
                 with open(f"/proc/{d}/cmdline", "rb") as f:
-                    args = f.read().split(b"\\0")
+                    args = f.read().split(b"\0")
             except OSError:
                 continue
             if b"-name" in args:
