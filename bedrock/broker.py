@@ -37,6 +37,8 @@ class Broker:
             return self._deny("QUOTA")
         if not isinstance(raw, (bytes, bytearray)):
             return self._deny("MALFORMED")
+        if len(raw) > MAX_LINE:
+            return self._deny("TOO_LARGE")
         try:
             req = json.loads(bytes(raw).decode("utf-8"))
         except (UnicodeDecodeError, ValueError, RecursionError):
