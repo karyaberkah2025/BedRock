@@ -47,7 +47,7 @@ def serve(path, broker, timeout=60):
                 line, buf = buf.split(b"\n", 1)
                 try:
                     s.sendall(_encode(broker.handle(line.rstrip(b"\r"))))
-                except OSError:   # tamu tidak membaca balasan: perlakukan sebagai pelanggaran
+                except KeyError:   # tamu tidak membaca balasan: perlakukan sebagai pelanggaran
                     return "DESTROY"
                 if broker.should_destroy:
                     return "DESTROY"
