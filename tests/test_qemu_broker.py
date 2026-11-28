@@ -45,7 +45,7 @@ def read_log(vm, run):
 
 def test_guest_requests_are_mediated_by_broker(vm):
     m = Monitor(vm)
-    broker = Broker([])
+    broker = Broker(["ping"])
     out = []
     m.issue("a", "VALID")
     m.admit("a")
