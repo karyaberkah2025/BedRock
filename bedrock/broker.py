@@ -26,7 +26,10 @@ class Broker:
         return {"id": rid, "ok": False, "error": code}
 
     def handle(self, raw):
-        return self._handle(raw)
+        try:
+            return self._handle(raw)
+        except Exception:
+            return self._deny("INTERNAL")
 
     def _handle(self, raw):
         self.count += 1
