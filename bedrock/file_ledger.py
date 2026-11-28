@@ -71,7 +71,7 @@ class FileLedger:
                 body = {"run": e["run"], "event": e["event"], "prev": e["prev"]}
                 ok = (set(e) == {"run", "event", "prev", "hash"}
                       and isinstance(e["run"], str) and isinstance(e["event"], str)
-                      and True and _h(body) == e["hash"])
+                      and e["prev"] == prev and _h(body) == e["hash"])
             except (UnicodeDecodeError, ValueError, KeyError, TypeError):
                 ok = False
             if not ok:
