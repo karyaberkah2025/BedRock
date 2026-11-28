@@ -4,12 +4,18 @@ import time
 
 from .broker import MAX_LINE
 
+MAX_REPLY = 4096
+_INTERNAL = b'{"id":null,"ok":false,"error":"INTERNAL"}\n'
+
 
 def _encode(reply):
     try:
-        return (json.dumps(reply, separators=(",", ":")) + "\n").encode()
+        data = (json.dumps(reply, separators=(",", ":")) + "\n").encode()
     except (TypeError, ValueError):
-        return b'{"id":null,"ok":false,"error":"INTERNAL"}\n'
+        return _INTERNAL
+    if len(data) > MAX_REPLY:
+        return _INTERNAL
+    return data
 
 
 def serve(path, broker, timeout=60):
@@ -26,6 +32,7 @@ def serve(path, broker, timeout=60):
                 if time.monotonic() > deadline:
                     return "TIMEOUT"
                 time.sleep(0.1)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
         s.settimeout(0.5)
         buf = b""
         while time.monotonic() < deadline:
@@ -38,7 +45,10 @@ def serve(path, broker, timeout=60):
             buf += chunk
             while b"\n" in buf:
                 line, buf = buf.split(b"\n", 1)
-                s.sendall(_encode(broker.handle(line.rstrip(b"\r"))))
+                try:
+                    s.sendall(_encode(broker.handle(line.rstrip(b"\r"))))
+                except OSError:   # tamu tidak membaca balasan: perlakukan sebagai pelanggaran
+                    return "DESTROY"
                 if broker.should_destroy:
                     return "DESTROY"
             if len(buf) > MAX_LINE:   # framing hilang: jangan lanjut

@@ -76,3 +76,25 @@ def test_timeout_when_guest_silent(tmp_path):
     conn.close()
     srv.close()
     assert out == ["TIMEOUT"]
+
+
+def test_oversized_reply_becomes_internal(tmp_path):
+    b = Broker(["big"], handlers={"big": lambda a: "x" * 5000})
+    srv, conn, t, out = start(tmp_path, b)
+    conn.sendall(b'{"id":1,"op":"big"}\n')
+    reply = json.loads(conn.recv(4096).split(b"\n")[0])
+    assert reply["ok"] is False and reply["error"] == "INTERNAL"
+    conn.close()
+    t.join(5)
+    srv.close()
+
+
+def test_guest_that_never_reads_replies_triggers_destroy(tmp_path):
+    b = Broker(["big"], handlers={"big": lambda a: "x" * 3000},
+               max_requests=10**6, max_violations=10**6)
+    srv, conn, t, out = start(tmp_path, b, timeout=4)
+    conn.sendall(b"".join(b'{"id":%d,"op":"big"}\n' % i for i in range(200)))
+    t.join(8)
+    conn.close()
+    srv.close()
+    assert out == ["DESTROY"]

@@ -28,7 +28,8 @@ class QemuVM:
     """Satu run = satu proses QEMU/KVM, tanpa jaringan, dibuang setelah selesai.
     Identitas VM = argumen proses '-name bedrock-<run>' (bukan PID tersimpan)."""
 
-    def __init__(self, kernel, initrd, workdir="/tmp/bedrock", mem="128"):
+    def __init__(self, kernel, initrd, workdir="/tmp/bedrock", mem="128", extra_cmdline=""):
+        self.extra_cmdline = extra_cmdline
         self.kernel, self.initrd, self.mem = kernel, initrd, mem
         self.workdir = workdir
         os.makedirs(workdir, exist_ok=True)
@@ -72,7 +73,7 @@ class QemuVM:
             "-serial", "chardev:brk",
             "-nic", "none", "-no-reboot",
             "-kernel", self.kernel, "-initrd", self.initrd,
-            "-append", "console=ttyS0 panic=-1",
+            "-append", ("console=ttyS0 panic=-1 " + self.extra_cmdline).strip(),
         ]
         self._popen[run] = subprocess.Popen(
             cmd, stdin=subprocess.DEVNULL,
