@@ -98,4 +98,3 @@ class QemuVM:
     def list(self):
         marked = {f[:-8] for f in os.listdir(self.workdir) if f.endswith(".created")}
         return marked | set(self._procs())
-}
