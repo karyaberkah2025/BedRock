@@ -75,7 +75,8 @@ class Monitor:
 
     def recover(self):
         # I10: hancurkan SEMUA VM yang dikenal driver, termasuk yatim.
-        # MUTATION TEST: recovery VM-destruction loop removed.
+        for run in list(self.driver.list()):
+            self.driver.destroy(run)
         for run, st in list(self.state.items()):
             if st in LIVE:
                 self.ledger.append(run, "RECOVER")
