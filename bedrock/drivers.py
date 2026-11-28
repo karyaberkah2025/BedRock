@@ -1,3 +1,9 @@
+import os
+import signal
+import subprocess
+import time
+
+
 class FakeVM:
     """VM palsu untuk tes. destroy() harus idempotent."""
 
@@ -16,3 +22,80 @@ class FakeVM:
 
     def list(self):
         return set(self.vms)
+
+
+class QemuVM:
+    """Satu run = satu proses QEMU/KVM, tanpa jaringan, dibuang setelah selesai.
+    Identitas VM = argumen proses '-name bedrock-<run>' (bukan PID tersimpan)."""
+
+    def __init__(self, kernel, initrd, workdir="/tmp/bedrock", mem="128"):
+        self.kernel, self.initrd, self.mem = kernel, initrd, mem
+        self.workdir = workdir
+        os.makedirs(workdir, exist_ok=True)
+        self._popen = {}
+
+    def log_path(self, run):
+        return os.path.join(self.workdir, f"{run}.log")
+
+    def _marker(self, run):
+        return os.path.join(self.workdir, f"{run}.created")
+
+    def _procs(self):
+        out = {}
+        for d in os.listdir("/proc"):
+            if not d.isdigit():
+                continue
+            try:
+                with open(f"/proc/{d}/cmdline", "rb") as f:
+                    args = f.read().split(b"\\0")
+            except OSError:
+                continue
+            if b"-name" in args:
+                i = args.index(b"-name")
+                if i + 1 < len(args) and args[i + 1].startswith(b"bedrock-"):
+                    out.setdefault(args[i + 1][8:].decode(), []).append(int(d))
+        return out
+
+    def create(self, run):
+        open(self._marker(run), "x").close()   # I4: gagal jika sudah ada
+
+    def start(self, run):
+        cmd = [
+            "qemu-system-x86_64", "-name", f"bedrock-{run}",
+            "-enable-kvm", "-cpu", "host", "-m", self.mem,
+            "-display", "none", "-monitor", "none",
+            "-serial", f"file:{self.log_path(run)}",
+            "-nic", "none", "-no-reboot",
+            "-kernel", self.kernel, "-initrd", self.initrd,
+            "-append", "console=ttyS0 panic=-1",
+        ]
+        self._popen[run] = subprocess.Popen(
+            cmd, stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def destroy(self, run):   # idempotent
+        for pid in self._procs().get(run, []):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        p = self._popen.pop(run, None)
+        if p is not None:
+            try:
+                p.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+        deadline = time.monotonic() + 10
+        while run in self._procs():
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"VM {run} tidak mati")
+            time.sleep(0.05)
+        try:
+            os.remove(self._marker(run))
+        except FileNotFoundError:
+            pass
+
+    def list(self):
+        marked = {f[:-8] for f in os.listdir(self.workdir) if f.endswith(".created")}
+        return marked | set(self._procs())
+}
