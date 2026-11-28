@@ -39,6 +39,8 @@ def serve(path, broker, timeout=60):
             while b"\n" in buf:
                 line, buf = buf.split(b"\n", 1)
                 s.sendall(_encode(broker.handle(line.rstrip(b"\r"))))
+                if broker.should_destroy:
+                    return "DESTROY"
             if len(buf) > MAX_LINE:   # framing hilang: jangan lanjut
                 return "DESTROY"
         return "TIMEOUT"
