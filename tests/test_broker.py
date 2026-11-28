@@ -77,3 +77,15 @@ def test_never_raises_on_random_bytes():
         raw = bytes(rng.randrange(256) for _ in range(rng.randrange(0, 1500)))
         r = b.handle(raw)
         assert isinstance(r, dict) and "ok" in r
+
+
+def test_outer_guard_converts_unexpected_exception():
+    b = Broker(["ping"])
+
+    def boom(raw):
+        raise RuntimeError("tak terduga")
+
+    b._handle = boom
+    r = b.handle(b'{"id": 1, "op": "ping"}')
+    assert r == {"id": None, "ok": False, "error": "INTERNAL"}
+    assert b.violations == 1
