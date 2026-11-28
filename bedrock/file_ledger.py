@@ -78,8 +78,10 @@ class FileLedger:
                 raise LedgerCorrupt(f"entri ke-{len(self._entries)} rusak")
             self._entries.append(e)
             prev = e["hash"]
-        if tail:
-            raise LedgerCorrupt("ekor")
+        if tail:   # ekor tanpa newline = tulisan yang terputus oleh crash
+            os.ftruncate(self._fd, len(data) - len(tail))
+            os.fsync(self._fd)
+            self.torn_tail_dropped = True
 
     def append(self, run, event):
         if self._fd is None or self._broken:
