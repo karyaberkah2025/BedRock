@@ -44,13 +44,14 @@ class Monitor:
             self.ledger.append(run, "REJECT")
             self.state[run] = "DESTROYED"
             raise Denied(verdict)
-        self.ledger.append(run, "ADMIT")   # niat dicatat SEBELUM efek (WAL)
-        self.state[run] = "ADMITTED"
+        # MUTATION TEST: create VM before writing ADMIT to the ledger.
         try:
             self.driver.create(run)
         except Exception:
             self._destroy(run)
             raise
+        self.ledger.append(run, "ADMIT")
+        self.state[run] = "ADMITTED"
 
     def start(self, run):
         self._check(run, "ADMITTED")
