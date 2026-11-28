@@ -88,7 +88,7 @@ Crash ==
 \* Monitor hidup lagi hanya jika tidak ada run ambigu. Epoch naik.
 Resume ==
   /\ ~up
-  
+  /\ \A r \in Runs : state[r] \notin Live
   /\ up' = TRUE /\ epoch' = epoch + 1
   /\ UNCHANGED <<state, cert, certEpoch, vm, log, crashes>>
 
