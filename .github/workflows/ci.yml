@@ -2,7 +2,7 @@ name: ci
 on:
   workflow_dispatch:
   push:
-    paths: ['bedrock/**', 'tests/**']
+    paths: ['bedrock/**', 'tests/**', '.github/workflows/ci.yml']
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -12,15 +12,53 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install pytest
-      - run: python -m pytest -v
+      - run: python -m pytest -v -rs
+  vm-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pytest
+      - name: Pasang QEMU dan busybox
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 busybox-static cpio
+          sudo chmod 666 /dev/kvm
+      - name: Bangun kernel dan initramfs tamu
+        run: |
+          set -e
+          sudo cp /boot/vmlinuz-$(uname -r) /tmp/vmlinuz
+          sudo chmod 644 /tmp/vmlinuz
+          mkdir -p /tmp/rootfs/bin /tmp/rootfs/dev /tmp/rootfs/proc /tmp/rootfs/sys
+          cd /tmp/rootfs
+          cp /bin/busybox bin/busybox
+          sudo mknod -m 600 dev/console c 5 1
+          sudo mknod -m 666 dev/null c 1 3
+          cat > init <<'EOF'
+          #!/bin/busybox sh
+          /bin/busybox mount -t proc proc /proc
+          /bin/busybox mount -t sysfs sys /sys
+          echo BEDROCK_GUEST_UP
+          devs=""
+          for d in /sys/class/net/*; do devs="$devs $(/bin/busybox basename $d)"; done
+          echo "NETDEVS:$devs"
+          echo BEDROCK_GUEST_DONE
+          while true; do /bin/busybox sleep 3600; done
+          EOF
+          chmod +x init
+          find . | sudo cpio -o -H newc -R 0:0 2>/dev/null | gzip > /tmp/initramfs.gz
+      - name: Jalankan tes VM
+        env:
+          BEDROCK_KERNEL: /tmp/vmlinuz
+          BEDROCK_INITRD: /tmp/initramfs.gz
+          BEDROCK_REQUIRE_VM: '1'
+        run: python -m pytest -v -rs tests/test_qemu_vm.py
   kvm-probe:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - run: uname -r
       - run: |
-          if [ -e /dev/kvm ]; then echo KVM_AVAILABLE; ls -l /dev/kvm; else echo KVM_NOT_AVAILABLE; fi
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86
-          qemu-system-x86_64 --version
+          if [ -e /dev/kvm ]; then echo KVM_AVAILABLE; else echo KVM_NOT_AVAILABLE; fi
