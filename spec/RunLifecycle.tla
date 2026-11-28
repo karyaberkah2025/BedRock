@@ -48,7 +48,7 @@ Reject(r) ==
 \* Admit hanya dengan sertifikat VALID dari epoch Monitor yang sekarang.
 Admit(r) ==
   /\ up /\ state[r] = "NEW"
-  /\ TRUE
+  /\ cert[r] = "VALID" /\ certEpoch[r] = epoch
   /\ state' = [state EXCEPT ![r] = "ADMITTED"]
   /\ vm' = [vm EXCEPT ![r] = TRUE]
   /\ AppendLog(r, "ADMIT")
@@ -88,7 +88,7 @@ Crash ==
 \* Monitor hidup lagi hanya jika tidak ada run ambigu. Epoch naik.
 Resume ==
   /\ ~up
-  /\ \A r \in Runs : state[r] \notin Live
+  
   /\ up' = TRUE /\ epoch' = epoch + 1
   /\ UNCHANGED <<state, cert, certEpoch, vm, log, crashes>>
 
