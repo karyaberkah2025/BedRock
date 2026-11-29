@@ -39,6 +39,8 @@ class Monitor:
         m = cls(driver, ledger)
         m.state = states
         m.epoch = boots + 1
+        for run in list(driver.list()):
+            driver.destroy(run)
         for run, st in list(m.state.items()):
             if st in LIVE:
                 ledger.append(run, "RECOVER")
