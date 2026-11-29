@@ -104,7 +104,7 @@ class QemuVM:
         # sapu proses yatim (mis. milik instance lain); butuh 3 pemindaian bersih berturut-turut
         deadline = time.monotonic() + 10
         quiet = 0
-        while quiet < 1:
+        while quiet < 3:
             pids = self._procs().get(run, [])
             if pids:
                 quiet = 0
