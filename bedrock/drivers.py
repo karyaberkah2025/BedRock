@@ -79,6 +79,7 @@ class QemuVM:
             "setpriv", "--no-new-privs", "--",
             "qemu-system-x86_64", "-name", f"bedrock-{run}",
             "-enable-kvm", "-cpu", "host", "-m", self.mem,
+            "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
             "-nodefaults", "-no-user-config",
             "-display", "none", "-monitor", "none",
             "-serial", f"file:{self.log_path(run)}",
