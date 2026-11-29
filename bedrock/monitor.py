@@ -91,6 +91,8 @@ class Monitor:
             self._reject(run, "NO_VERIFIER")
         if not self.verifier.check(cert, run, self.epoch):
             self._reject(run, "CERT")
+        if self.policy_digest is not None and cert.policy_digest != self.policy_digest:
+            self._reject(run, "POLICY")
         self.caps[run] = cert.caps
         self._admit(run)
 
