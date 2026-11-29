@@ -30,9 +30,10 @@ class QemuVM:
     Proses dikunci: no_new_privs, batas ukuran file, tanpa core dump."""
 
     def __init__(self, kernel, initrd, workdir="/tmp/bedrock", mem="128",
-                 extra_cmdline="", log_limit=1048576):
+                 extra_cmdline="", log_limit=1048576, file_limit=1073741824):
         self.kernel, self.initrd, self.mem = kernel, initrd, mem
         self.extra_cmdline = extra_cmdline
+        self.file_limit = file_limit
         self.log_limit = log_limit
         self.workdir = workdir
         os.makedirs(workdir, exist_ok=True)
@@ -40,6 +41,12 @@ class QemuVM:
 
     def log_path(self, run):
         return os.path.join(self.workdir, f"{run}.log")
+
+    def log_exceeded(self, run):
+        try:
+            return os.path.getsize(self.log_path(run)) > self.log_limit
+        except FileNotFoundError:
+            return False
 
     def sock_path(self, run):
         return os.path.join(self.workdir, f"{run}.brk.sock")
@@ -54,7 +61,7 @@ class QemuVM:
                 continue
             try:
                 with open(f"/proc/{d}/cmdline", "rb") as f:
-                    args = f.read().split(b"\0")
+                    args = f.read().split(b"\\0")
             except OSError:
                 continue
             if b"-name" in args:
@@ -68,7 +75,7 @@ class QemuVM:
 
     def _command(self, run):
         return [
-            "prlimit", f"--fsize={self.log_limit}", "--core=0", "--nofile=512", "--",
+            "prlimit", f"--fsize={self.file_limit}", "--core=0", "--nofile=512", "--",
             "setpriv", "--no-new-privs", "--",
             "qemu-system-x86_64", "-name", f"bedrock-{run}",
             "-enable-kvm", "-cpu", "host", "-m", self.mem,
