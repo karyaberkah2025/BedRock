@@ -75,7 +75,7 @@ class QemuVM:
 
     def _command(self, run):
         return [
-            "prlimit", f"--fsize={self.file_limit}", "--core=0", "--",
+            "prlimit", f"--fsize={self.file_limit}", "--core=0", "--nofile=512", "--",
             "setpriv", "--no-new-privs", "--",
             "qemu-system-x86_64", "-name", f"bedrock-{run}",
             "-enable-kvm", "-cpu", "host", "-m", self.mem,
