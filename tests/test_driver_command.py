@@ -37,3 +37,18 @@ def test_log_exceeded_reports_soft_limit(tmp_path):
     with open(vm.log_path("a"), "ab") as f:
         f.write(b"x")
     assert vm.log_exceeded("a") is True
+
+
+def test_command_enables_seccomp_sandbox(tmp_path):
+    cmd = make(tmp_path)._command("a")
+    opts = cmd[cmd.index("-sandbox") + 1].split(",")
+    assert opts[0] == "on"
+    for part in ("obsolete=deny", "elevateprivileges=deny",
+                 "spawn=deny", "resourcecontrol=deny"):
+        assert part in opts
+
+
+def test_command_has_no_default_devices_or_user_config(tmp_path):
+    cmd = make(tmp_path)._command("a")
+    assert "-nodefaults" in cmd
+    assert "-no-user-config" in cmd
