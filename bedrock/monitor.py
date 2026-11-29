@@ -1,4 +1,5 @@
 from .ledger import Ledger
+from .replay import replay
 
 LIVE = ("ADMITTED", "RUNNING")
 
@@ -15,6 +16,11 @@ class BadState(Exception):
     pass
 
 
+def _valid_run(run):
+    if not isinstance(run, str) or not run or run.startswith("_"):
+        raise ValueError(f"nama run tidak valid: {run!r}")
+
+
 class Monitor:
     def __init__(self, driver, ledger=None):
         self.driver = driver
@@ -24,7 +30,25 @@ class Monitor:
         self.up = True
         self.epoch = 0
 
+    @classmethod
+    def boot(cls, driver, ledger):
+        """Start dari ledger: state dibangun lewat replay ketat, semua VM dan run
+        yang ambigu dihancurkan (I10), epoch dinaikkan secara persisten."""
+        states, boots = replay(ledger.entries())   # inkonsisten: gagal sebelum menulis apa pun
+        ledger.append("_monitor", "BOOT")
+        m = cls(driver, ledger)
+        m.state = states
+        m.epoch = boots + 1
+        for run in list(driver.list()):
+            driver.destroy(run)
+        for run, st in list(m.state.items()):
+            if st in LIVE:
+                ledger.append(run, "RECOVER")
+                m.state[run] = "DESTROYED"
+        return m
+
     def _check(self, run, expected):
+        _valid_run(run)
         if not self.up:
             raise Down()
         cur = self.state.get(run, "NEW")

@@ -105,6 +105,9 @@ class FileLedger:
     def events(self, run):
         return [e["event"] for e in self._entries if e["run"] == run]
 
+    def entries(self):
+        return [(e["run"], e["event"]) for e in self._entries]
+
     def verify(self):
         prev = GENESIS
         for e in self._entries:
