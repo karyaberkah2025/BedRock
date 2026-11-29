@@ -96,7 +96,7 @@ class QemuVM:
     def destroy(self, run):   # idempotent
         p = self._popen.pop(run, None)
         if p is not None:
-            # SABOTAGE 7: p.kill() dihilangkan
+            p.kill()   # kita pemilik proses ini: PID dari Popen pasti benar,
             try:       # tidak bergantung pada /proc yang kosong sesaat saat exec
                 p.wait(timeout=10)
             except subprocess.TimeoutExpired:
