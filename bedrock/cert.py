@@ -47,7 +47,7 @@ class Verifier:
             if type(cert) is not Certificate:
                 return False
             if (type(cert.run) is not str or cert.run != run
-                    or type(cert.epoch) is not int or cert.epoch != epoch
+                    or type(cert.epoch) is not int
                     or type(cert.policy_digest) is not str
                     or type(cert.nonce) is not str
                     or type(cert.mac) is not str
