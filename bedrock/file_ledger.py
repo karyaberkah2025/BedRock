@@ -103,8 +103,6 @@ class FileLedger:
             self._anchor.store(n, self._head(n))
             return
         c, h = a
-        if n < c:
-            raise LedgerRolledBack(f"ledger ({n}) lebih pendek dari anchor ({c})")
         if self._head(c) != h:
             raise LedgerRolledBack("hash ledger tidak cocok dengan anchor")
         if n > c + 1:
