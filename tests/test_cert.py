@@ -121,3 +121,12 @@ def test_reserved_run_names_refused(tmp_path):
         with pytest.raises(ValueError):
             m.admit_certified(name, V.issue("a", [], POL, m.epoch))
     m.ledger.close()
+def test_non_canonical_caps_rejected():
+    good = V.issue("a", ["ping", "read_file"], POL, 1)
+    assert V.check(good, "a", 1) is True
+    reordered = dataclasses.replace(good, caps=("read_file", "ping"))
+    assert V.check(reordered, "a", 1) is False
+    dup_caps = ("ping", "ping")
+    mac = V._mac("a", dup_caps, POL, 1, "n")
+    dup = Certificate("a", dup_caps, POL, 1, "n", mac)
+    assert V.check(dup, "a", 1) is False

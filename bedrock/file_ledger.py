@@ -17,6 +17,10 @@ class LedgerBroken(Exception):
     pass
 
 
+class LedgerRolledBack(Exception):
+    pass
+
+
 def _read_all(fd):
     out, off = [], 0
     while True:
@@ -30,10 +34,12 @@ def _read_all(fd):
 class FileLedger:
     """Ledger berantai hash di file. Setiap append di-fsync sebelum dianggap ada.
     Ekor yang robek (crash saat menulis) dibuang; kerusakan di tengah = fatal.
-    Gagal tulis/fsync = ledger diracuni (tidak ada append lagi)."""
+    Gagal tulis/fsync = ledger diracuni (tidak ada append lagi).
+    Dengan anchor: pemotongan, penghapusan, atau penggantian ledger terdeteksi."""
 
-    def __init__(self, path):
+    def __init__(self, path, anchor=None, adopt_existing=False):
         self.path = path
+        self._anchor = anchor
         self._entries = []
         self._broken = False
         self.torn_tail_dropped = False
@@ -49,6 +55,8 @@ class FileLedger:
             if not existed:
                 self._fsync_dir()
             self._load()
+            if anchor is not None:
+                self._check_anchor(adopt_existing)
         except Exception:
             os.close(self._fd)
             self._fd = None
@@ -83,6 +91,27 @@ class FileLedger:
             os.fsync(self._fd)
             self.torn_tail_dropped = True
 
+    def _head(self, n):
+        return GENESIS if n == 0 else self._entries[n - 1]["hash"]
+
+    def _check_anchor(self, adopt):
+        n = len(self._entries)
+        a = self._anchor.load()
+        if a is None:
+            if n > 0 and not adopt:
+                raise LedgerRolledBack("anchor hilang padahal ledger berisi")
+            self._anchor.store(n, self._head(n))
+            return
+        c, h = a
+        if n < c:
+            raise LedgerRolledBack(f"ledger ({n}) lebih pendek dari anchor ({c})")
+        if self._head(c) != h:
+            raise LedgerRolledBack("hash ledger tidak cocok dengan anchor")
+        if n > c + 1:
+            raise LedgerRolledBack(f"ledger ({n}) lebih maju dari anchor ({c}) lebih dari 1")
+        if n == c + 1:   # jendela crash: ledger sudah ditulis, anchor belum
+            self._anchor.store(n, self._head(n))
+
     def append(self, run, event):
         if self._fd is None or self._broken:
             raise LedgerBroken("ledger ditutup atau rusak")
@@ -101,6 +130,12 @@ class FileLedger:
             self._broken = True   # jangan coba lagi setelah gagal fsync
             raise
         self._entries.append(entry)
+        if self._anchor is not None:
+            try:
+                self._anchor.store(len(self._entries), entry["hash"])
+            except BaseException:
+                self._broken = True
+                raise
 
     def events(self, run):
         return [e["event"] for e in self._entries if e["run"] == run]
