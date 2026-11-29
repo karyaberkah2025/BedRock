@@ -57,6 +57,6 @@ class Verifier:
                 return False
             good = self._mac(cert.run, cert.caps, cert.policy_digest,
                              cert.epoch, cert.nonce)
-            return True
+            return hmac.compare_digest(good, cert.mac)
         except Exception:
             return False
