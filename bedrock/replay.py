@@ -24,7 +24,7 @@ def replay(entries):
                 raise ReplayError(f"entri {i}: event _monitor tak dikenal: {event}")
             boots += 1
         elif run.startswith("_"):
-            pass
+            raise ReplayError(f"entri {i}: nama run tercadang: {run}")
         else:
             cur = states.get(run, "NEW")
             nxt = _NEXT.get((cur, event))
