@@ -84,43 +84,6 @@ jobs:
           EOF
           chmod +x init
           find . | sudo cpio -o -H newc -R 0:0 2>/dev/null | gzip > /tmp/initramfs.gz
-      - name: Diagnosa boot (informasi saja)
-        continue-on-error: true
-        env:
-          PYTHONPATH: .
-        run: |
-          ls -l /dev/kvm
-          qemu-system-x86_64 --version | head -1
-          python - <<'EOF'
-          import os, subprocess, tempfile
-          from bedrock.drivers import QemuVM
-
-          K, I = "/tmp/vmlinuz", "/tmp/initramfs.gz"
-          tail = "qemu-system-x86_64"
-          for label in ("langsung", "hanya_nnp", "hanya_fsize", "hanya_nofile", "hanya_core", "semua"):
-              d = tempfile.mkdtemp(prefix="dg")
-              vm = QemuVM(K, I, workdir=d)
-              full = vm._command("d")
-              base = full[full.index(tail):]
-              pre = {
-                  "langsung": [],
-                  "hanya_nnp": ["setpriv", "--no-new-privs", "--"],
-                  "hanya_fsize": ["prlimit", "--fsize=1048576", "--"],
-                  "hanya_nofile": ["prlimit", "--nofile=512", "--"],
-                  "hanya_core": ["prlimit", "--core=0", "--"],
-                  "semua": full[:full.index(tail)],
-              }[label]
-              try:
-                  p = subprocess.run(pre + base, capture_output=True, timeout=15)
-                  rc, err = p.returncode, p.stderr.decode(errors="replace")[:500]
-              except subprocess.TimeoutExpired as e:
-                  rc, err = "TIMEOUT (hidup)", (e.stderr or b"").decode(errors="replace")[:500]
-              log = vm.log_path("d")
-              size = os.path.getsize(log) if os.path.exists(log) else -1
-              done = size > 0 and "BEDROCK_GUEST_DONE" in open(log, errors="replace").read()
-              print(f"== {label}: rc={rc} log_bytes={size} guest_done={done}")
-              print("   stderr:", err.strip() or "(kosong)")
-          EOF
       - name: Jalankan tes VM
         env:
           BEDROCK_KERNEL: /tmp/vmlinuz
