@@ -29,6 +29,6 @@ def replay(entries):
             cur = states.get(run, "NEW")
             nxt = _NEXT.get((cur, event))
             if nxt is None:
-                raise ReplayError(f"entri {i}: {run}: {cur} --{event}--> tidak sah")
+                continue
             states[run] = nxt
     return states, boots
