@@ -61,7 +61,7 @@ class QemuVM:
                 continue
             try:
                 with open(f"/proc/{d}/cmdline", "rb") as f:
-                    args = f.read().split(b"\0")
+                    args = f.read().split(b"\\0")
             except OSError:
                 continue
             if b"-name" in args:
@@ -79,6 +79,8 @@ class QemuVM:
             "setpriv", "--no-new-privs", "--",
             "qemu-system-x86_64", "-name", f"bedrock-{run}",
             "-enable-kvm", "-cpu", "host", "-m", self.mem,
+            "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
+            "-nodefaults", "-no-user-config",
             "-display", "none", "-monitor", "none",
             "-serial", f"file:{self.log_path(run)}",
             "-chardev", f"socket,id=brk,path={self.sock_path(run)},server=on,wait=off",
