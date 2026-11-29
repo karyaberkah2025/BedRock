@@ -46,13 +46,13 @@ def test_qemu_process_is_hardened_and_guest_boots(tmp_path):
         assert wait_for(lambda: read(f"/proc/{pid}/comm").startswith("qemu"))
         status = read(f"/proc/{pid}/status")
         limits = read(f"/proc/{pid}/limits")
-        assert re.search(r"^NoNewPrivs:\\s+1$", status, re.M), status
-        assert wait_for(lambda: re.search(r"^Seccomp:\\s+2$", read(f"/proc/{pid}/status"), re.M)), status
-        fs = re.search(r"^Max file size\\s+(\\d+)\\s+(\\d+)", limits, re.M)
+        assert re.search(r"^NoNewPrivs:\s+1$", status, re.M), status
+        assert wait_for(lambda: re.search(r"^Seccomp:\s+2$", read(f"/proc/{pid}/status"), re.M)), status
+        fs = re.search(r"^Max file size\s+(\d+)\s+(\d+)", limits, re.M)
         assert fs.groups() == ("1073741824", "1073741824"), limits
-        core = re.search(r"^Max core file size\\s+(\\d+)\\s+(\\d+)", limits, re.M)
+        core = re.search(r"^Max core file size\s+(\d+)\s+(\d+)", limits, re.M)
         assert core.groups() == ("0", "0"), limits
-        nof = re.search(r"^Max open files\\s+(\\d+)\\s+(\\d+)", limits, re.M)
+        nof = re.search(r"^Max open files\s+(\d+)\s+(\d+)", limits, re.M)
         assert nof.groups() == ("512", "512"), limits
         # bukti hidup: tamu benar-benar boot dan prosesnya masih ada sesudahnya
         assert wait_for(lambda: "BEDROCK_GUEST_DONE" in read(vm.log_path("h")), 60)
