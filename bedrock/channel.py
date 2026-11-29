@@ -18,7 +18,7 @@ def _encode(reply):
     return data
 
 
-def serve(path, broker, timeout=60):
+def serve(path, broker, timeout=60, watch=None):
     """Layani satu tamu lewat socket Unix.
     Mengembalikan alasan berhenti: EOF, TIMEOUT, atau DESTROY."""
     deadline = time.monotonic() + timeout
@@ -36,6 +36,8 @@ def serve(path, broker, timeout=60):
         s.settimeout(0.5)
         buf = b""
         while time.monotonic() < deadline:
+            if watch is not None and watch():
+                return "DESTROY"
             try:
                 chunk = s.recv(4096)
             except socket.timeout:
