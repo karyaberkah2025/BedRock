@@ -134,6 +134,7 @@ class FileLedger:
             try:
                 self._anchor.store(len(self._entries), entry["hash"])
             except BaseException:
+                self._broken = True
                 raise
 
     def events(self, run):
