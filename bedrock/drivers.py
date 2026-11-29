@@ -26,11 +26,14 @@ class FakeVM:
 
 class QemuVM:
     """Satu run = satu proses QEMU/KVM, tanpa jaringan, dibuang setelah selesai.
-    Identitas VM = argumen proses '-name bedrock-<run>' (bukan PID tersimpan)."""
+    Identitas VM = argumen proses '-name bedrock-<run>' (bukan PID tersimpan).
+    Proses dikunci: no_new_privs, batas ukuran file, tanpa core dump."""
 
-    def __init__(self, kernel, initrd, workdir="/tmp/bedrock", mem="128", extra_cmdline=""):
-        self.extra_cmdline = extra_cmdline
+    def __init__(self, kernel, initrd, workdir="/tmp/bedrock", mem="128",
+                 extra_cmdline="", log_limit=1048576):
         self.kernel, self.initrd, self.mem = kernel, initrd, mem
+        self.extra_cmdline = extra_cmdline
+        self.log_limit = log_limit
         self.workdir = workdir
         os.makedirs(workdir, exist_ok=True)
         self._popen = {}
@@ -51,7 +54,7 @@ class QemuVM:
                 continue
             try:
                 with open(f"/proc/{d}/cmdline", "rb") as f:
-                    args = f.read().split(b"\0")
+                    args = f.read().split(b"\\0")
             except OSError:
                 continue
             if b"-name" in args:
@@ -63,8 +66,10 @@ class QemuVM:
     def create(self, run):
         open(self._marker(run), "x").close()   # I4: gagal jika sudah ada
 
-    def start(self, run):
-        cmd = [
+    def _command(self, run):
+        return [
+            "prlimit", f"--fsize={self.log_limit}", "--core=0", "--nofile=512", "--",
+            "setpriv", "--no-new-privs", "--",
             "qemu-system-x86_64", "-name", f"bedrock-{run}",
             "-enable-kvm", "-cpu", "host", "-m", self.mem,
             "-display", "none", "-monitor", "none",
@@ -75,8 +80,10 @@ class QemuVM:
             "-kernel", self.kernel, "-initrd", self.initrd,
             "-append", ("console=ttyS0 panic=-1 " + self.extra_cmdline).strip(),
         ]
+
+    def start(self, run):
         self._popen[run] = subprocess.Popen(
-            cmd, stdin=subprocess.DEVNULL,
+            self._command(run), stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def destroy(self, run):   # idempotent
@@ -108,3 +115,4 @@ class QemuVM:
     def list(self):
         marked = {f[:-8] for f in os.listdir(self.workdir) if f.endswith(".created")}
         return marked | set(self._procs())
+}
