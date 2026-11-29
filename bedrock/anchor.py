@@ -40,7 +40,7 @@ class FileAnchor:
             ok = (set(d) == {"count", "head", "mac"}
                   and type(d["count"]) is int and d["count"] >= 0
                   and type(d["head"]) is str and type(d["mac"]) is str
-                  and True)
+                  and hmac.compare_digest(self._mac(d["count"], d["head"]), d["mac"]))
         except (UnicodeDecodeError, ValueError, KeyError, TypeError):
             ok = False
         if not ok:
