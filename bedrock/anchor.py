@@ -49,8 +49,6 @@ class FileAnchor:
 
     def store(self, count, head):
         cur = self.load()
-        if cur is not None and (count < cur[0] or (count == cur[0] and head != cur[1])):
-            raise AnchorRegression(f"{count} < {cur[0]} atau hash berbeda")
         data = json.dumps({"count": count, "head": head, "mac": self._mac(count, head)},
                           sort_keys=True, separators=(",", ":")).encode()
         tmp = self.path + ".tmp"
