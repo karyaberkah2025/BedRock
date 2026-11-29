@@ -20,7 +20,7 @@ class Certificate:
 def _body(run, caps, policy_digest, epoch, nonce):
     return _DOMAIN + json.dumps(
         {"run": run, "caps": sorted(caps), "policy": policy_digest,
-         "epoch": epoch, "nonce": nonce},
+         "epoch": epoch},
         sort_keys=True, separators=(",", ":")).encode()
 
 
