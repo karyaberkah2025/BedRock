@@ -53,7 +53,7 @@ class Verifier:
                     or type(cert.mac) is not str
                     or type(cert.caps) is not tuple
                     or any(type(c) is not str for c in cert.caps)
-                    ):
+                    or cert.caps != tuple(sorted(set(cert.caps)))):
                 return False
             good = self._mac(cert.run, cert.caps, cert.policy_digest,
                              cert.epoch, cert.nonce)
