@@ -41,6 +41,10 @@ class Monitor:
         m.epoch = boots + 1
         for run in list(driver.list()):
             driver.destroy(run)
+        for run, st in list(m.state.items()):
+            if st in LIVE:
+                ledger.append(run, "RECOVER")
+                m.state[run] = "DESTROYED"
         return m
 
     def _check(self, run, expected):
