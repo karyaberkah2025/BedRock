@@ -48,7 +48,6 @@ class Monitor:
         return m
 
     def _check(self, run, expected):
-        _valid_run(run)
         if not self.up:
             raise Down()
         cur = self.state.get(run, "NEW")
