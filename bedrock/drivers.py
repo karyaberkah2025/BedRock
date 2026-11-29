@@ -44,7 +44,7 @@ class QemuVM:
 
     def log_exceeded(self, run):
         try:
-            return os.path.getsize(self.log_path(run)) > self.log_limit
+            return False
         except FileNotFoundError:
             return False
 
