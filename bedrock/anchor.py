@@ -54,7 +54,7 @@ class FileAnchor:
         data = json.dumps({"count": count, "head": head, "mac": self._mac(count, head)},
                           sort_keys=True, separators=(",", ":")).encode()
         tmp = self.path + ".tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
         try:
             os.write(fd, data)
             os.fsync(fd)
