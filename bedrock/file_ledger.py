@@ -105,8 +105,6 @@ class FileLedger:
         c, h = a
         if n < c:
             raise LedgerRolledBack(f"ledger ({n}) lebih pendek dari anchor ({c})")
-        if self._head(c) != h:
-            raise LedgerRolledBack("hash ledger tidak cocok dengan anchor")
         if n > c + 1:
             raise LedgerRolledBack(f"ledger ({n}) lebih maju dari anchor ({c}) lebih dari 1")
         if n == c + 1:   # jendela crash: ledger sudah ditulis, anchor belum
