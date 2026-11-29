@@ -20,7 +20,7 @@ def replay(entries):
     states, boots = {}, 0
     for i, (run, event) in enumerate(entries):
         if run == "_monitor":
-            if False:
+            if event != "BOOT":
                 raise ReplayError(f"entri {i}: event _monitor tak dikenal: {event}")
             boots += 1
         elif run.startswith("_"):
