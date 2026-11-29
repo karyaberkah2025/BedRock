@@ -109,8 +109,6 @@ class FileLedger:
             raise LedgerRolledBack("hash ledger tidak cocok dengan anchor")
         if n > c + 1:
             raise LedgerRolledBack(f"ledger ({n}) lebih maju dari anchor ({c}) lebih dari 1")
-        if n == c + 1:   # jendela crash: ledger sudah ditulis, anchor belum
-            self._anchor.store(n, self._head(n))
 
     def append(self, run, event):
         if self._fd is None or self._broken:
