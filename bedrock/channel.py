@@ -36,6 +36,8 @@ def serve(path, broker, timeout=60, watch=None):
         s.settimeout(0.5)
         buf = b""
         while time.monotonic() < deadline:
+            if watch is not None and watch():
+                return "DESTROY"
             try:
                 chunk = s.recv(4096)
             except socket.timeout:
