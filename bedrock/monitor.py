@@ -87,8 +87,6 @@ class Monitor:
 
     def admit_certified(self, run, cert):
         self._check(run, "NEW")
-        if self.verifier is None:
-            self._reject(run, "NO_VERIFIER")
         if not self.verifier.check(cert, run, self.epoch):
             self._reject(run, "CERT")
         if self.policy_digest is not None and cert.policy_digest != self.policy_digest:
