@@ -98,6 +98,8 @@ class FileLedger:
         n = len(self._entries)
         a = self._anchor.load()
         if a is None:
+            if n > 0 and not adopt:
+                raise LedgerRolledBack("anchor hilang padahal ledger berisi")
             self._anchor.store(n, self._head(n))
             return
         c, h = a
