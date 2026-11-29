@@ -34,8 +34,8 @@ class Monitor:
     def boot(cls, driver, ledger):
         """Start dari ledger: state dibangun lewat replay ketat, semua VM dan run
         yang ambigu dihancurkan (I10), epoch dinaikkan secara persisten."""
-        states, boots = replay(ledger.entries())   # inkonsisten: gagal sebelum menulis apa pun
         ledger.append("_monitor", "BOOT")
+        states, boots = replay(ledger.entries())   # inkonsisten: gagal sebelum menulis apa pun
         m = cls(driver, ledger)
         m.state = states
         m.epoch = boots + 1
