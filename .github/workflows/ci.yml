@@ -74,6 +74,9 @@ jobs:
             garbage)
               /bin/busybox head -c 4000 /dev/urandom >&3
               ;;
+            logflood)
+              while true; do echo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA; done
+              ;;
             silent)
               ;;
           esac
@@ -86,7 +89,7 @@ jobs:
           BEDROCK_KERNEL: /tmp/vmlinuz
           BEDROCK_INITRD: /tmp/initramfs.gz
           BEDROCK_REQUIRE_VM: '1'
-        run: python -m pytest -v -rs tests/test_qemu_vm.py tests/test_qemu_broker.py tests/test_qemu_attacks.py
+        run: python -m pytest -v -rs tests/test_qemu_vm.py tests/test_qemu_broker.py tests/test_qemu_attacks.py tests/test_qemu_hardening.py
   kvm-probe:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
