@@ -80,7 +80,7 @@ class QemuVM:
             "qemu-system-x86_64", "-name", f"bedrock-{run}",
             "-enable-kvm", "-cpu", "host", "-m", self.mem,
             "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
-            "-nodefaults",
+            "-nodefaults", "-no-user-config",
             "-display", "none", "-monitor", "none",
             "-serial", f"file:{self.log_path(run)}",
             "-chardev", f"socket,id=brk,path={self.sock_path(run)},server=on,wait=off",
