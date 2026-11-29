@@ -94,30 +94,35 @@ class QemuVM:
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def destroy(self, run):   # idempotent
-        for pid in self._procs().get(run, []):
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
         p = self._popen.pop(run, None)
         if p is not None:
-            try:
+            p.kill()   # kita pemilik proses ini: PID dari Popen pasti benar,
+            try:       # tidak bergantung pada /proc yang kosong sesaat saat exec
                 p.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 pass
+        # sapu proses yatim (mis. milik instance lain); butuh 3 pemindaian bersih berturut-turut
         deadline = time.monotonic() + 10
-        while run in self._procs():
-            if time.monotonic() > deadline:
-                raise RuntimeError(f"VM {run} tidak mati")
+        quiet = 0
+        while quiet < 3:
+            pids = self._procs().get(run, [])
+            if pids:
+                quiet = 0
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f"VM {run} tidak mati")
+                for pid in pids:
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+            else:
+                quiet += 1
             time.sleep(0.05)
-        try:
-            os.remove(self._marker(run))
-        except FileNotFoundError:
-            pass
-        try:
-            os.remove(self.sock_path(run))
-        except FileNotFoundError:
-            pass
+        for path in (self._marker(run), self.sock_path(run)):
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
 
     def list(self):
         marked = {f[:-8] for f in os.listdir(self.workdir) if f.endswith(".created")}

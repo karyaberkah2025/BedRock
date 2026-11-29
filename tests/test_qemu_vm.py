@@ -57,7 +57,7 @@ def test_guest_boots_without_network_and_is_destroyed(vm):
 def test_destroy_really_kills_process(vm):
     vm.create("b")
     vm.start("b")
-    assert "b" in vm._procs()
+    assert wait_for(lambda: "b" in vm._procs(), 20)
     vm.destroy("b")
     assert "b" not in vm._procs()
     vm.destroy("b")   # idempotent
@@ -72,7 +72,7 @@ def test_second_vm_for_same_run_refused(vm):
 def test_orphan_vm_destroyed_after_monitor_restart(vm, tmp_path):
     vm.create("x")
     vm.start("x")
-    assert "x" in vm._procs()
+    assert wait_for(lambda: "x" in vm._procs(), 20)
     # Monitor baru dengan driver baru (simulasi proses yang restart)
     m = Monitor(QemuVM(KERNEL, INITRD, workdir=str(tmp_path)))
     m.crash()
