@@ -38,7 +38,7 @@ class Monitor:
         ledger.append("_monitor", "BOOT")
         m = cls(driver, ledger)
         m.state = states
-        m.epoch = boots + 1
+        m.epoch = boots
         for run in list(driver.list()):
             driver.destroy(run)
         for run, st in list(m.state.items()):
