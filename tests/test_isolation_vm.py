@@ -190,3 +190,22 @@ def test_unit_has_wall_clock_limit():
         assert r.stdout.strip() == "RuntimeMaxUSec=15min", r.stdout
     finally:
         cleanup(vm)
+
+
+def test_lock_permissions_are_repaired_on_upgrade():
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    lock = "/var/lib/bedrock/run/.lock"
+    try:
+        subprocess.run(["sudo", "-n", "install", "-m", "0666", "-o", "root", "/dev/null", lock], check=True)
+        vm.create("i10")   # prep memanggil lock() yang harus memperbaiki file lama
+        st = subprocess.run(["stat", "-c", "%a %U", lock], capture_output=True, text=True).stdout.strip()
+        assert st == "600 root", st
+        code = ("import fcntl; f = open('/var/lib/bedrock/run/.lock', 'rb'); "
+                "fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)")
+        r = subprocess.run(["sudo", "-n", "setpriv", "--reuid=bedrock-vm", "--regid=bedrock",
+                            "--groups=bedrock", "python3", "-c", code],
+                           capture_output=True, text=True)
+        assert r.returncode != 0 and "Permission" in r.stderr, (r.returncode, r.stderr)
+    finally:
+        cleanup(vm)
+
