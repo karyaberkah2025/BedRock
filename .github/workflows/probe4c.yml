@@ -1,0 +1,51 @@
+name: probe-4c
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        shell: bash
+        run: |
+          set +e
+          echo "== os"; head -3 /etc/os-release; uname -r; id
+          echo "== sudo"; sudo -n true && echo SUDO_OK
+          echo "== lsm"; cat /sys/kernel/security/lsm; echo
+          echo "== yama"; cat /proc/sys/kernel/yama/ptrace_scope
+          echo "== landlock"
+          python3 - <<'PY'
+          import ctypes, os
+          libc = ctypes.CDLL(None, use_errno=True)
+          libc.syscall.restype = ctypes.c_long
+          r = libc.syscall(ctypes.c_long(444), ctypes.c_void_p(None),
+                           ctypes.c_size_t(0), ctypes.c_uint32(1))
+          print("landlock_abi", r, "" if r >= 0 else os.strerror(ctypes.get_errno()))
+          PY
+          echo "== userns"
+          sysctl kernel.apparmor_restrict_unprivileged_userns user.max_user_namespaces
+          unshare -Ur id -u; echo unshare_rc=$?
+          echo "== bwrap"
+          which bwrap; bwrap --version
+          bwrap --unshare-all --ro-bind / / --dev /dev --proc /proc true; echo bwrap_rc=$?
+          sudo -n bwrap --unshare-all --ro-bind / / --dev /dev --proc /proc true; echo bwrap_sudo_rc=$?
+          echo "== qemu/kvm"
+          which qemu-system-x86_64; ls -l /dev/kvm
+          echo "== uid terpisah"
+          sudo useradd -r -M -s /usr/sbin/nologin bedrock-vm; echo useradd_rc=$?
+          sudo mkdir -p /tmp/mon; echo secret | sudo tee /tmp/mon/k >/dev/null; sudo chmod 700 /tmp/mon
+          S="sudo -n setpriv --reuid=bedrock-vm --regid=bedrock-vm --clear-groups --no-new-privs"
+          $S cat /tmp/mon/k; echo read_secret_rc=$?
+          $S sh -c 'test -r /dev/kvm && test -w /dev/kvm && echo KVM_RW_OK'
+          $S sh -c 'id -u; ulimit -u'
+          echo "== cgroup"
+          stat -fc %T /sys/fs/cgroup; cat /sys/fs/cgroup/cgroup.controllers
+          sudo -n systemd-run --unit=probe-vm --collect -p User=bedrock-vm \
+            -p MemoryMax=64M -p TasksMax=8 -p CPUQuota=50% -p NoNewPrivileges=yes sleep 300
+          echo run_rc=$?; sleep 1
+          systemctl show probe-vm -p MainPID -p User -p MemoryMax -p TasksMax -p CPUQuotaPerSecUSec
+          P=$(systemctl show probe-vm -p MainPID --value)
+          kill -9 "$P"; echo kill_as_runner_rc=$?
+          sudo -n systemctl kill -s KILL probe-vm; echo unit_kill_rc=$?; sleep 1
+          systemctl is-active probe-vm; ps -p "$P"; echo ps_rc=$?
