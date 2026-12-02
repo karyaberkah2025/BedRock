@@ -15,7 +15,7 @@ BASE = "/var/lib/bedrock/run"
 IMG = "/var/lib/bedrock/img"
 VM_USER, VM_GROUP = "bedrock-vm", "bedrock"
 PREFIX = "bedrock-run-"
-RUN_RE = re.compile(r".*")
+RUN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}")
 CMD_RE = re.compile(r"[A-Za-z0-9._=,:/ -]{0,200}")
 QEMU = "/usr/bin/qemu-system-x86_64"
 SYSTEMCTL = "/usr/bin/systemctl"
