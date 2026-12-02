@@ -3,7 +3,6 @@ import time
 
 import pytest
 
-from bedrock.drivers import QemuVM
 from bedrock.monitor import Monitor
 
 KERNEL = os.environ.get("BEDROCK_KERNEL")
@@ -15,14 +14,9 @@ AVAILABLE = bool(KERNEL and INITRD and os.path.exists("/dev/kvm"))
 pytestmark = pytest.mark.skipif(
     not AVAILABLE and not REQUIRE, reason="butuh KVM + kernel + initrd")
 
-
 @pytest.fixture
-def vm(tmp_path):
-    d = QemuVM(KERNEL, INITRD, workdir=str(tmp_path))
-    yield d
-    for r in list(d.list()):
-        d.destroy(r)
-
+def vm(make_vm):
+    return make_vm()
 
 def wait_for(cond, timeout=90):
     end = time.monotonic() + timeout
@@ -32,14 +26,12 @@ def wait_for(cond, timeout=90):
         time.sleep(0.2)
     return False
 
-
 def read_log(vm, run):
     try:
         with open(vm.log_path(run), errors="replace") as f:
             return [l.strip() for l in f.read().splitlines()]
     except FileNotFoundError:
         return []
-
 
 def test_guest_boots_without_network_and_is_destroyed(vm):
     m = Monitor(vm)
@@ -53,7 +45,6 @@ def test_guest_boots_without_network_and_is_destroyed(vm):
     assert vm._procs() == {}
     assert m.ledger.events("a") == ["ADMIT", "START", "DESTROY"]
 
-
 def test_destroy_really_kills_process(vm):
     vm.create("b")
     vm.start("b")
@@ -62,19 +53,17 @@ def test_destroy_really_kills_process(vm):
     assert "b" not in vm._procs()
     vm.destroy("b")   # idempotent
 
-
 def test_second_vm_for_same_run_refused(vm):
     vm.create("c")
     with pytest.raises(FileExistsError):
         vm.create("c")
 
-
-def test_orphan_vm_destroyed_after_monitor_restart(vm, tmp_path):
+def test_orphan_vm_destroyed_after_monitor_restart(vm, make_vm):
     vm.create("x")
     vm.start("x")
     assert wait_for(lambda: "x" in vm._procs(), 20)
     # Monitor baru dengan driver baru (simulasi proses yang restart)
-    m = Monitor(QemuVM(KERNEL, INITRD, workdir=str(tmp_path)))
+    m = Monitor(make_vm())
     m.crash()
     m.recover()
     assert vm._procs() == {}

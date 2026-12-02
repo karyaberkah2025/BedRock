@@ -163,3 +163,30 @@ def test_launcher_rejects_bad_requests_at_runtime():
                  ["start", "a", "128", "/tmp/k", "/tmp/i", ""], ["bogus"]):
         r = subprocess.run(["sudo", "-n", LAUNCHER, *args], capture_output=True, text=True)
         assert r.returncode == 2, (args, r.returncode, r.stderr)
+
+
+
+def test_vm_user_cannot_touch_launcher_lock():
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    try:
+        vm.create("i8")   # memastikan .lock sudah ada
+        code = ("import fcntl; f = open('/var/lib/bedrock/run/.lock', 'rb'); "
+                "fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)")
+        r = subprocess.run(["sudo", "-n", "setpriv", "--reuid=bedrock-vm", "--regid=bedrock",
+                            "--groups=bedrock", "python3", "-c", code],
+                           capture_output=True, text=True)
+        assert r.returncode != 0, r.stdout
+        assert "Permission" in r.stderr, r.stderr
+    finally:
+        cleanup(vm)
+
+
+def test_unit_has_wall_clock_limit():
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    try:
+        _start(vm, "i9")
+        r = subprocess.run(["systemctl", "show", "bedrock-run-i9.service", "-p", "RuntimeMaxUSec"],
+                           capture_output=True, text=True)
+        assert r.stdout.strip() == "RuntimeMaxUSec=15min", r.stdout
+    finally:
+        cleanup(vm)

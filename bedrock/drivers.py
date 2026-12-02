@@ -26,7 +26,7 @@ class FakeVM:
 
 
 class QemuVM:
-    """Satu run = satu proses QEMU/KVM, tanpa jaringan, dibuang setelah selesai.
+    """[HANYA DEV/TES: tanpa isolasi uid; payload tak tepercaya wajib lewat SystemdQemuVM] Satu run = satu proses QEMU/KVM, tanpa jaringan, dibuang setelah selesai.
     Identitas VM = argumen proses '-name bedrock-<run>' (bukan PID tersimpan).
     Proses dikunci: no_new_privs, batas ukuran file, tanpa core dump."""
 

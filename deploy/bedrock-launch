@@ -79,8 +79,9 @@ def unit_state(unit):
 
 
 def lock():
-    os.makedirs(BASE, exist_ok=True)
-    f = open(os.path.join(BASE, ".lock"), "a")
+    if not os.path.isdir(BASE):
+        die(2, "base belum dipasang (jalankan deploy/install.sh)")
+    f = os.fdopen(os.open(os.path.join(BASE, ".lock"), os.O_RDWR | os.O_CREAT, 0o600), "a")
     fcntl.flock(f, fcntl.LOCK_EX)
     return f
 

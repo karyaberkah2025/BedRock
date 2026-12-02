@@ -6,7 +6,6 @@ import pytest
 
 from bedrock.broker import Broker
 from bedrock.channel import serve
-from bedrock.drivers import QemuVM
 from bedrock.monitor import Monitor
 
 KERNEL = os.environ.get("BEDROCK_KERNEL")
@@ -17,14 +16,9 @@ AVAILABLE = bool(KERNEL and INITRD and os.path.exists("/dev/kvm"))
 pytestmark = pytest.mark.skipif(
     not AVAILABLE and not REQUIRE, reason="butuh KVM + kernel + initrd")
 
-
 @pytest.fixture
-def vm(tmp_path):
-    d = QemuVM(KERNEL, INITRD, workdir=str(tmp_path))
-    yield d
-    for r in list(d.list()):
-        d.destroy(r)
-
+def vm(make_vm):
+    return make_vm()
 
 def wait_for(cond, timeout=90):
     end = time.monotonic() + timeout
@@ -34,14 +28,12 @@ def wait_for(cond, timeout=90):
         time.sleep(0.2)
     return False
 
-
 def read_log(vm, run):
     try:
         with open(vm.log_path(run), errors="replace") as f:
             return [l.strip() for l in f.read().splitlines()]
     except FileNotFoundError:
         return []
-
 
 def test_guest_requests_are_mediated_by_broker(vm):
     m = Monitor(vm)

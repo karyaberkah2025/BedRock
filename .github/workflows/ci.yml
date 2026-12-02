@@ -97,8 +97,8 @@ jobs:
             env "PATH=$PATH" "HOME=$HOME" \
             BEDROCK_KERNEL=/var/lib/bedrock/img/vmlinuz \
             BEDROCK_INITRD=/var/lib/bedrock/img/initramfs.gz \
-            BEDROCK_REQUIRE_VM=1 \
-            python -m pytest -v -rs tests/test_isolation_vm.py
+            BEDROCK_REQUIRE_VM=1 BEDROCK_DRIVER=systemd \
+            python -m pytest -v -rs tests/test_isolation_vm.py tests/test_qemu_vm.py tests/test_qemu_broker.py tests/test_qemu_attacks.py
       - name: Jalankan tes VM
         env:
           BEDROCK_KERNEL: /tmp/vmlinuz

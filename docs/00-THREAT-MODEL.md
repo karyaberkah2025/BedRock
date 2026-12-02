@@ -51,3 +51,5 @@ SPEC | MODEL-CHECKED | TESTED | NOT RUN.
 - Monitor harus anggota grup `bedrock` (baca log, sambung soket). Anggota grup itu bagian TCB.
 - Batas diakui: satu uid untuk semua run; run bersamaan belum terisolasi (A4/T3). Eksploit kernel atau KVM tetap di luar cakupan (bagian 3).
 - Pembatasan sudoers ke peluncur belum diuji di CI (runner punya sudo penuh); hanya sintaksnya diperiksa `visudo -cf`.
+
+- `QemuVM` (tanpa isolasi uid) hanya untuk pengembangan dan tes. Payload tak tepercaya wajib lewat `SystemdQemuVM`.
