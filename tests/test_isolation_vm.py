@@ -1,4 +1,5 @@
 import os
+import subprocess
 import pwd
 import re
 import time
@@ -106,3 +107,59 @@ def test_log_flood_stops_the_isolated_run():
         assert vm.list() == set()
     finally:
         cleanup(vm)
+
+
+def _cg(run, name):
+    return read(f"/sys/fs/cgroup/system.slice/bedrock-run-{run}.service/{name}").strip()
+
+
+def _start(vm, run):
+    vm.create(run)
+    vm.start(run)
+    assert wait_for(lambda: run in vm._procs())
+    return vm._procs()[run][0]
+
+
+def test_kernel_enforces_limits_on_running_unit():
+    vm = SystemdQemuVM(KERNEL, INITRD, mem="128")
+    try:
+        _start(vm, "i5")
+        assert wait_for(lambda: _cg("i5", "memory.max") == str(512 * 1024 * 1024))
+        assert _cg("i5", "pids.max") == "32"
+        assert _cg("i5", "cpu.max").startswith("100000 ")
+    finally:
+        cleanup(vm)
+
+
+def test_qemu_has_private_network_namespace():
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    try:
+        pid = _start(vm, "i6")
+        r = subprocess.run(["sudo", "-n", "readlink", f"/proc/{pid}/ns/net", "/proc/1/ns/net"],
+                           capture_output=True, text=True)
+        mine, host = r.stdout.split()
+        assert mine != host, r.stdout
+    finally:
+        cleanup(vm)
+
+
+def test_running_qemu_was_started_with_its_own_seccomp_sandbox():
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    try:
+        pid = _start(vm, "i7")
+        args = read(f"/proc/{pid}/cmdline").split("\0")
+        assert "-sandbox" in args, args
+        opts = args[args.index("-sandbox") + 1].split(",")
+        assert opts[0] == "on"
+        for part in ("obsolete=deny", "elevateprivileges=deny", "spawn=deny", "resourcecontrol=deny"):
+            assert part in opts
+        assert "-nodefaults" in args and "-no-user-config" in args
+    finally:
+        cleanup(vm)
+
+
+def test_launcher_rejects_bad_requests_at_runtime():
+    for args in (["prep", "../x"], ["prep", "a b"], ["destroy", "a;b"],
+                 ["start", "a", "128", "/tmp/k", "/tmp/i", ""], ["bogus"]):
+        r = subprocess.run(["sudo", "-n", LAUNCHER, *args], capture_output=True, text=True)
+        assert r.returncode == 2, (args, r.returncode, r.stderr)
