@@ -1,0 +1,108 @@
+import os
+import pwd
+import re
+import time
+
+import pytest
+
+from bedrock.broker import Broker
+from bedrock.drivers import SystemdQemuVM
+from bedrock.monitor import Monitor
+from bedrock.supervisor import run_supervised
+
+KERNEL = os.environ.get("BEDROCK_KERNEL")
+INITRD = os.environ.get("BEDROCK_INITRD")
+REQUIRE = os.environ.get("BEDROCK_REQUIRE_VM") == "1"
+LAUNCHER = "/usr/local/sbin/bedrock-launch"
+AVAILABLE = bool(KERNEL and INITRD and os.path.exists("/dev/kvm") and os.path.exists(LAUNCHER))
+LOG_LIMIT = 262144
+
+pytestmark = pytest.mark.skipif(
+    not AVAILABLE and not REQUIRE, reason="butuh KVM + kernel + initrd + peluncur terpasang")
+
+
+def wait_for(cond, timeout=20):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        try:
+            if cond():
+                return True
+        except OSError:
+            pass
+        time.sleep(0.1)
+    return False
+
+
+def read(path):
+    with open(path, errors="replace") as f:
+        return f.read()
+
+
+def cleanup(vm):
+    for r in list(vm.list()):
+        vm.destroy(r)
+
+
+def test_qemu_runs_as_isolated_hardened_user():
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    try:
+        vm.create("i1")
+        vm.start("i1")
+        assert wait_for(lambda: "i1" in vm._procs())
+        pid = vm._procs()["i1"][0]
+        vm_uid = pwd.getpwnam("bedrock-vm").pw_uid
+        assert vm_uid != os.getuid()
+        status = read(f"/proc/{pid}/status")
+        assert re.search(rf"^Uid:\s+{vm_uid}\s+{vm_uid}\s+{vm_uid}\s+{vm_uid}$", status, re.M), status
+        assert re.search(r"^NoNewPrivs:\s+1$", status, re.M), status
+        assert re.search(r"^CapBnd:\s+0+$", status, re.M), status
+        assert wait_for(lambda: re.search(r"^Seccomp:\s+2$", read(f"/proc/{pid}/status"), re.M)), status
+        limits = read(f"/proc/{pid}/limits")
+        assert re.search(r"^Max file size\s+1073741824\s+1073741824", limits, re.M), limits
+        assert re.search(r"^Max core file size\s+0\s+0", limits, re.M), limits
+        assert re.search(r"^Max open files\s+512\s+512", limits, re.M), limits
+        assert wait_for(lambda: "BEDROCK_GUEST_DONE" in read(vm.log_path("i1")), 60)
+        assert "i1" in vm._procs()
+    finally:
+        cleanup(vm)
+
+
+def test_destroy_kills_unit_and_is_idempotent():
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    try:
+        vm.create("i2")
+        vm.start("i2")
+        assert wait_for(lambda: "i2" in vm._procs())
+        pid = vm._procs()["i2"][0]
+        vm.destroy("i2")
+        assert vm._procs() == {}
+        assert not os.path.exists(f"/proc/{pid}")
+        vm.destroy("i2")
+        assert vm.list() == set()
+    finally:
+        cleanup(vm)
+
+
+def test_create_twice_is_rejected():
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    try:
+        vm.create("i3")
+        with pytest.raises(FileExistsError):
+            vm.create("i3")
+    finally:
+        cleanup(vm)
+
+
+def test_log_flood_stops_the_isolated_run():
+    vm = SystemdQemuVM(KERNEL, INITRD, extra_cmdline="bedrock.scn=logflood", log_limit=LOG_LIMIT)
+    m = Monitor(vm)
+    m.issue("a", "VALID")
+    try:
+        reason = run_supervised(m, "a", Broker(["ping"]), vm.sock_path("a"), 30)
+        size = os.path.getsize(vm.log_path("a"))
+        assert reason == "DESTROY"
+        assert LOG_LIMIT < size < 64 * 1024 * 1024, size
+        assert vm._procs() == {}
+        assert vm.list() == set()
+    finally:
+        cleanup(vm)

@@ -1,0 +1,71 @@
+import importlib.machinery
+import importlib.util
+import os
+
+import pytest
+
+PATH = os.path.join(os.path.dirname(__file__), "..", "deploy", "bedrock-launch")
+_loader = importlib.machinery.SourceFileLoader("bedrock_launch", PATH)
+_spec = importlib.util.spec_from_loader("bedrock_launch", _loader)
+L = importlib.util.module_from_spec(_spec)
+_loader.exec_module(L)
+
+ARGS = L.unit_args("a", "128", L.IMG + "/vmlinuz", L.IMG + "/initramfs.gz", "")
+
+
+def _split(args):
+    i = args.index("--")
+    head = args[:i]
+    return [head[j + 1] for j, x in enumerate(head) if x == "-p"], args[i + 1:]
+
+
+def test_runs_as_separate_unprivileged_user():
+    props, _ = _split(ARGS)
+    for p in ("User=bedrock-vm", "Group=bedrock", "NoNewPrivileges=yes", "CapabilityBoundingSet="):
+        assert p in props
+
+
+def test_kernel_enforced_resource_limits():
+    props, _ = _split(ARGS)
+    for p in ("MemoryMax=512M", "TasksMax=32", "CPUQuota=100%", "LimitFSIZE=1073741824",
+              "LimitCORE=0", "LimitNOFILE=512", "RuntimeMaxSec=900"):
+        assert p in props
+    props256, _ = _split(L.unit_args("a", "256", L.IMG + "/k", L.IMG + "/i", ""))
+    assert "MemoryMax=640M" in props256
+
+
+def test_filesystem_network_devices_closed():
+    props, _ = _split(ARGS)
+    for p in ("PrivateNetwork=yes", "ProtectHome=yes", "ProtectSystem=strict", "PrivateTmp=yes",
+              "ProtectProc=invisible", "DevicePolicy=closed", "DeviceAllow=/dev/kvm rw",
+              "RestrictAddressFamilies=AF_UNIX", "SystemCallArchitectures=native",
+              "ReadWritePaths=/var/lib/bedrock/run/a"):
+        assert p in props
+
+
+def test_qemu_keeps_seccomp_and_minimal_config():
+    _, q = _split(ARGS)
+    opts = q[q.index("-sandbox") + 1].split(",")
+    assert opts[0] == "on"
+    for part in ("obsolete=deny", "elevateprivileges=deny", "spawn=deny", "resourcecontrol=deny"):
+        assert part in opts
+    for flag in ("-nodefaults", "-no-user-config"):
+        assert flag in q
+    assert q[q.index("-nic") + 1] == "none"
+    assert q[q.index("-name") + 1] == "bedrock-a"
+
+
+def test_rejects_invalid_run_names():
+    for bad in ("../x", "a b", "", "_x", "a;b", "a" * 49):
+        with pytest.raises(SystemExit):
+            L.check_run(bad)
+    L.check_run("run-1_ok")
+
+
+def test_rejects_unsafe_cmdline_and_images():
+    for bad in ("a;b", "$(x)", "a\nb", "x" * 201, "`id`"):
+        assert not L.CMD_RE.fullmatch(bad)
+    assert L.CMD_RE.fullmatch("bedrock.scn=logflood")
+    for bad in ("/tmp/vmlinuz", "/var/lib/bedrock/img/../../../etc/passwd"):
+        with pytest.raises(SystemExit):
+            L.check_img(bad)

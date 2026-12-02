@@ -1,0 +1,151 @@
+#!/usr/bin/python3
+"""Peluncur berhak BEDROCK (bagian TCB). Satu-satunya jalur Monitor ke root.
+Semua argumen divalidasi; konfigurasi sandbox tetap di sini, bukan dari pemanggil."""
+import fcntl
+import grp
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+BASE = "/var/lib/bedrock/run"
+IMG = "/var/lib/bedrock/img"
+VM_USER, VM_GROUP = "bedrock-vm", "bedrock"
+PREFIX = "bedrock-run-"
+RUN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}")
+CMD_RE = re.compile(r"[A-Za-z0-9._=,:/ -]{0,200}")
+QEMU = "/usr/bin/qemu-system-x86_64"
+SYSTEMCTL = "/usr/bin/systemctl"
+SYSTEMD_RUN = "/usr/bin/systemd-run"
+MAX_SECONDS = 900
+
+
+def die(code, msg):
+    print(msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def check_run(run):
+    if not RUN_RE.fullmatch(run):
+        die(2, "nama run tidak valid")
+
+
+def check_img(path):
+    real = os.path.realpath(path)
+    if not real.startswith(IMG + "/"):
+        die(2, "image harus di bawah " + IMG)
+    st = os.stat(real)
+    if st.st_uid != 0 or st.st_mode & 0o022:
+        die(2, "image harus milik root dan tidak writable grup/other")
+    return real
+
+
+def unit_args(run, mem, kernel, initrd, extra):
+    d = f"{BASE}/{run}"
+    mem_i = int(mem)
+    props = [
+        f"User={VM_USER}", f"Group={VM_GROUP}", "SupplementaryGroups=kvm", "UMask=0007",
+        "NoNewPrivileges=yes", f"MemoryMax={mem_i + 384}M", "TasksMax=32", "CPUQuota=100%",
+        "LimitFSIZE=1073741824", "LimitCORE=0", "LimitNOFILE=512",
+        f"RuntimeMaxSec={MAX_SECONDS}", "TimeoutStopSec=5", "Type=exec",
+        "PrivateNetwork=yes", "ProtectHome=yes", "ProtectSystem=strict", "PrivateTmp=yes",
+        "ProtectProc=invisible", "DevicePolicy=closed", "DeviceAllow=/dev/kvm rw",
+        "CapabilityBoundingSet=", "RestrictAddressFamilies=AF_UNIX",
+        "SystemCallArchitectures=native", f"ReadWritePaths={d}",
+    ]
+    qemu = [
+        QEMU, "-name", f"bedrock-{run}", "-enable-kvm", "-cpu", "host", "-m", str(mem_i),
+        "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
+        "-nodefaults", "-no-user-config", "-display", "none", "-monitor", "none",
+        "-serial", f"file:{d}/serial.log",
+        "-chardev", f"socket,id=brk,path={d}/sock/b.sock,server=on,wait=off",
+        "-serial", "chardev:brk", "-nic", "none", "-no-reboot",
+        "-kernel", kernel, "-initrd", initrd,
+        "-append", ("console=ttyS0 panic=-1 " + extra).strip(),
+    ]
+    args = [SYSTEMD_RUN, f"--unit={PREFIX}{run}", "--collect", "--quiet"]
+    for p in props:
+        args += ["-p", p]
+    return args + ["--"] + qemu
+
+
+def unit_state(unit):
+    r = subprocess.run([SYSTEMCTL, "show", "-p", "ActiveState", "--value", unit],
+                       capture_output=True, text=True)
+    return r.stdout.strip() or "inactive"
+
+
+def lock():
+    os.makedirs(BASE, exist_ok=True)
+    f = open(os.path.join(BASE, ".lock"), "a")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return f
+
+
+def cmd_prep(run):
+    check_run(run)
+    d = os.path.join(BASE, run)
+    with lock():
+        if os.path.exists(os.path.join(d, "created")):
+            die(3, "run sudah dibuat")
+        if unit_state(f"{PREFIX}{run}.service") not in ("inactive", "failed"):
+            die(5, "unit lama masih ada")
+        shutil.rmtree(d, ignore_errors=True)
+        uid = pwd.getpwnam(VM_USER).pw_uid
+        gid = grp.getgrnam(VM_GROUP).gr_gid
+        os.mkdir(d, 0o750)
+        os.chown(d, 0, gid)
+        os.mkdir(os.path.join(d, "sock"), 0o770)
+        os.chown(os.path.join(d, "sock"), uid, gid)
+        for name, mode in (("serial.log", 0o660), ("created", 0o640)):
+            fd = os.open(os.path.join(d, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+            os.fchown(fd, 0, gid)
+            os.close(fd)
+
+
+def cmd_start(run, mem, kernel, initrd, extra):
+    check_run(run)
+    if not mem.isdigit() or not 16 <= int(mem) <= 2048:
+        die(2, "mem tidak valid")
+    if not CMD_RE.fullmatch(extra):
+        die(2, "cmdline tidak valid")
+    kernel, initrd = check_img(kernel), check_img(initrd)
+    if not os.path.exists(os.path.join(BASE, run, "created")):
+        die(4, "run belum dibuat")
+    sys.exit(subprocess.run(unit_args(run, mem, kernel, initrd, extra)).returncode)
+
+
+def cmd_destroy(run):
+    check_run(run)
+    unit = f"{PREFIX}{run}.service"
+    subprocess.run([SYSTEMCTL, "kill", "--kill-whom=all", "-s", "KILL", unit],
+                   capture_output=True)
+    deadline = time.monotonic() + 10
+    while unit_state(unit) not in ("inactive", "failed"):
+        if time.monotonic() > deadline:
+            die(5, "unit masih aktif setelah KILL")
+        time.sleep(0.1)
+    d = os.path.join(BASE, run)
+    with lock():
+        for p in (os.path.join(d, "created"), os.path.join(d, "sock", "b.sock")):
+            try:
+                os.unlink(p)
+            except FileNotFoundError:
+                pass
+
+
+def main(argv):
+    if os.geteuid() != 0:
+        die(2, "harus dijalankan sebagai root (lewat sudo)")
+    os.umask(0)
+    table = {"prep": (cmd_prep, 1), "start": (cmd_start, 5), "destroy": (cmd_destroy, 1)}
+    if len(argv) < 2 or argv[1] not in table or len(argv) - 2 != table[argv[1]][1]:
+        die(2, "pemakaian: prep RUN | start RUN MEM KERNEL INITRD CMDLINE | destroy RUN")
+    table[argv[1]][0](*argv[2:])
+
+
+if __name__ == "__main__":
+    main(sys.argv)

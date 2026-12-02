@@ -1,4 +1,5 @@
 import os
+import re
 import signal
 import subprocess
 import time
@@ -129,3 +130,94 @@ class QemuVM:
     def list(self):
         marked = {f[:-8] for f in os.listdir(self.workdir) if f.endswith(".created")}
         return marked | set(self._procs())
+
+
+_RUN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}")
+
+
+class SystemdQemuVM:
+    """Satu run = satu unit systemd transien dengan uid terpisah (Fase 4c).
+    Monitor tidak pernah menjalankan atau membunuh QEMU langsung: semuanya lewat
+    peluncur berhak yang tetap. Identitas VM = nama unit bedrock-run-<run>."""
+
+    PREFIX = "bedrock-run-"
+
+    def __init__(self, kernel, initrd, mem="128", extra_cmdline="", log_limit=1048576,
+                 base="/var/lib/bedrock/run", launcher="/usr/local/sbin/bedrock-launch"):
+        self.kernel, self.initrd, self.mem = kernel, initrd, str(mem)
+        self.extra_cmdline, self.log_limit = extra_cmdline, log_limit
+        self.base, self.launcher = base, launcher
+
+    @staticmethod
+    def _check(run):
+        if not isinstance(run, str) or not _RUN_RE.fullmatch(run):
+            raise ValueError(f"nama run tidak valid untuk driver: {run!r}")
+
+    def _run(self, *args):
+        return subprocess.run(["sudo", "-n", self.launcher, *args],
+                              capture_output=True, text=True, timeout=60)
+
+    def log_path(self, run):
+        return os.path.join(self.base, run, "serial.log")
+
+    def sock_path(self, run):
+        return os.path.join(self.base, run, "sock", "b.sock")
+
+    def log_exceeded(self, run):
+        try:
+            return os.path.getsize(self.log_path(run)) > self.log_limit
+        except FileNotFoundError:
+            return False
+
+    def create(self, run):   # I4: gagal jika sudah ada
+        self._check(run)
+        r = self._run("prep", run)
+        if r.returncode == 3:
+            raise FileExistsError(run)
+        if r.returncode != 0:
+            raise RuntimeError(f"prep gagal: {r.stderr.strip()}")
+
+    def start(self, run):
+        self._check(run)
+        r = self._run("start", run, self.mem, self.kernel, self.initrd, self.extra_cmdline)
+        if r.returncode != 0:
+            raise RuntimeError(f"start gagal: {r.stderr.strip()}")
+
+    def destroy(self, run):   # idempotent
+        self._check(run)
+        r = self._run("destroy", run)
+        if r.returncode != 0:
+            raise RuntimeError(f"VM {run} tidak mati: {r.stderr.strip()}")
+
+    def _units(self):
+        r = subprocess.run(
+            ["systemctl", "list-units", "--plain", "--no-legend",
+             "--state=active,activating,deactivating", f"{self.PREFIX}*.service"],
+            capture_output=True, text=True, timeout=30)
+        runs = set()
+        for line in r.stdout.splitlines():
+            parts = line.split()
+            if parts and parts[0].startswith(self.PREFIX) and parts[0].endswith(".service"):
+                runs.add(parts[0][len(self.PREFIX):-len(".service")])
+        return runs
+
+    def _procs(self):
+        out = {}
+        for run in self._units():
+            r = subprocess.run(
+                ["systemctl", "show", "-p", "MainPID", "--value", f"{self.PREFIX}{run}.service"],
+                capture_output=True, text=True, timeout=30)
+            pid = int(r.stdout.strip() or 0)
+            if pid > 0:
+                out[run] = [pid]
+        return out
+
+    def list(self):
+        marked = set()
+        try:
+            for d in os.listdir(self.base):
+                if os.path.exists(os.path.join(self.base, d, "created")):
+                    marked.add(d)
+        except FileNotFoundError:
+            pass
+        return marked | self._units()

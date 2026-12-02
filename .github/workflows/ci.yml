@@ -2,7 +2,7 @@ name: ci
 on:
   workflow_dispatch:
   push:
-    paths: ['bedrock/**', 'tests/**', '.github/workflows/ci.yml']
+    paths: ['bedrock/**', 'tests/**', 'deploy/**', '.github/workflows/ci.yml']
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -84,6 +84,21 @@ jobs:
           EOF
           chmod +x init
           find . | sudo cpio -o -H newc -R 0:0 2>/dev/null | gzip > /tmp/initramfs.gz
+      - name: Pasang peluncur terisolasi
+        run: |
+          set -e
+          sudo sh deploy/install.sh
+          sudo install -m 0644 -o root -g root /tmp/vmlinuz /var/lib/bedrock/img/vmlinuz
+          sudo install -m 0644 -o root -g root /tmp/initramfs.gz /var/lib/bedrock/img/initramfs.gz
+          sudo usermod -aG bedrock runner
+      - name: Tes isolasi (QEMU sebagai uid terpisah)
+        run: |
+          sudo -n setpriv --reuid=runner --regid=bedrock --init-groups \
+            env "PATH=$PATH" "HOME=$HOME" \
+            BEDROCK_KERNEL=/var/lib/bedrock/img/vmlinuz \
+            BEDROCK_INITRD=/var/lib/bedrock/img/initramfs.gz \
+            BEDROCK_REQUIRE_VM=1 \
+            python -m pytest -v -rs tests/test_isolation_vm.py
       - name: Jalankan tes VM
         env:
           BEDROCK_KERNEL: /tmp/vmlinuz
