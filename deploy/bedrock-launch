@@ -47,7 +47,7 @@ def unit_args(run, mem, kernel, initrd, extra):
     d = f"{BASE}/{run}"
     mem_i = int(mem)
     props = [
-        f"User={VM_USER}", f"Group={VM_GROUP}", "SupplementaryGroups=kvm", "UMask=0007",
+        f"Group={VM_GROUP}", "SupplementaryGroups=kvm", "UMask=0007",
         "NoNewPrivileges=yes", f"MemoryMax={mem_i + 384}M", "TasksMax=32", "CPUQuota=100%",
         "LimitFSIZE=1073741824", "LimitCORE=0", "LimitNOFILE=512",
         f"RuntimeMaxSec={MAX_SECONDS}", "TimeoutStopSec=5", "Type=exec",
