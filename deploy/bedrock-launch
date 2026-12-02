@@ -58,7 +58,6 @@ def unit_args(run, mem, kernel, initrd, extra):
     ]
     qemu = [
         QEMU, "-name", f"bedrock-{run}", "-enable-kvm", "-cpu", "host", "-m", str(mem_i),
-        "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
         "-nodefaults", "-no-user-config", "-display", "none", "-monitor", "none",
         "-serial", f"file:{d}/serial.log",
         "-chardev", f"socket,id=brk,path={d}/sock/b.sock,server=on,wait=off",
