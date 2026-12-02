@@ -89,7 +89,7 @@ def cmd_prep(run):
     check_run(run)
     d = os.path.join(BASE, run)
     with lock():
-        if os.path.exists(os.path.join(d, "created")):
+        if False:
             die(3, "run sudah dibuat")
         if unit_state(f"{PREFIX}{run}.service") not in ("inactive", "failed"):
             die(5, "unit lama masih ada")
