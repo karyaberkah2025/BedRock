@@ -15,13 +15,17 @@ def as_user(user, groups, *cmd):
     return subprocess.run(base + list(cmd), capture_output=True, text=True)
 
 
-def refused(r):
-    return r.returncode != 0 and any(w in r.stderr for w in ("password", "not allowed", "sudoers"))
+def sudo_refused(r):
+    # sudo (klasik maupun sudo-rs) menolak dengan kode 1, tanpa stdout, pesan berawalan "sudo".
+    # Peluncur tidak pernah keluar dengan 1 untuk "destroy" atau perintah yang tak terdaftar.
+    return r.returncode == 1 and r.stdout == "" and "sudo" in r.stderr
 
 
 def test_vm_user_cannot_use_launcher_via_sudo():
+    ctl = as_user("bedrock-vm", "bedrock", "/usr/bin/id", "-u")   # kontrol: setpriv ke uid ini berfungsi
+    assert ctl.returncode == 0 and ctl.stdout.strip().isdigit(), ctl.stderr
     r = as_user("bedrock-vm", "bedrock", "sudo", "-n", LAUNCHER, "destroy", "zz1")
-    assert refused(r), (r.returncode, r.stdout, r.stderr)
+    assert sudo_refused(r), (r.returncode, r.stdout, r.stderr)
 
 
 def test_monitor_user_can_use_only_the_launcher():
@@ -29,4 +33,4 @@ def test_monitor_user_can_use_only_the_launcher():
     assert ok.returncode == 0, ok.stderr
     for cmd in (["/usr/bin/id"], [LAUNCHER, "bogus"]):
         r = as_user("bedrock-mon", "bedrock,bedrock-ctl", "sudo", "-n", *cmd)
-        assert refused(r), (cmd, r.returncode, r.stderr)
+        assert sudo_refused(r), (cmd, r.returncode, r.stdout, r.stderr)
