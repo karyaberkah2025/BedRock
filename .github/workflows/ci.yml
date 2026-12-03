@@ -90,7 +90,8 @@ jobs:
           sudo sh deploy/install.sh
           sudo install -m 0644 -o root -g root /tmp/vmlinuz /var/lib/bedrock/img/vmlinuz
           sudo install -m 0644 -o root -g root /tmp/initramfs.gz /var/lib/bedrock/img/initramfs.gz
-          sudo usermod -aG bedrock runner
+          sudo usermod -aG bedrock,bedrock-ctl runner
+          sudo useradd -r -M -s /usr/sbin/nologin -g bedrock -G bedrock-ctl bedrock-mon
       - name: Tes isolasi (QEMU sebagai uid terpisah)
         run: |
           sudo -n setpriv --reuid=runner --regid=bedrock --init-groups \
@@ -98,7 +99,7 @@ jobs:
             BEDROCK_KERNEL=/var/lib/bedrock/img/vmlinuz \
             BEDROCK_INITRD=/var/lib/bedrock/img/initramfs.gz \
             BEDROCK_REQUIRE_VM=1 BEDROCK_DRIVER=systemd \
-            python -m pytest -v -rs tests/test_isolation_vm.py tests/test_qemu_vm.py tests/test_qemu_broker.py tests/test_qemu_attacks.py tests/test_isolation_state.py
+            python -m pytest -v -rs tests/test_isolation_vm.py tests/test_qemu_vm.py tests/test_qemu_broker.py tests/test_qemu_attacks.py tests/test_isolation_state.py tests/test_sudoers.py
       - name: Jalankan tes VM
         env:
           BEDROCK_KERNEL: /tmp/vmlinuz
