@@ -1,0 +1,64 @@
+name: probe-4c2
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        shell: bash
+        run: |
+          set +e
+          systemctl --version | head -1
+          sudo groupadd -r bedrock
+          sudo useradd -r -M -s /usr/sbin/nologin -g bedrock bedrock-vm
+          sudo install -d -o root -g bedrock -m 0750 /var/lib/bedrock /var/lib/bedrock/run
+          sudo install -d -o root -g root -m 0755 /var/lib/bedrock/img
+          sudo tee /var/lib/bedrock/img/b.py >/dev/null <<'PY'
+          import socket, sys, time
+          d = sys.argv[1]
+          s = socket.socket(socket.AF_UNIX); s.bind(d + "/sock/b.sock"); s.listen(1)
+          open("/dev/shm/pb_secret", "w").write("x")
+          time.sleep(60)
+          PY
+          sudo tee /var/lib/bedrock/img/a.py >/dev/null <<'PY'
+          import errno, os, socket, sys
+          da = sys.argv[1]
+          print("runs", ",".join(sorted(os.listdir("/var/lib/bedrock/run"))))
+          s = socket.socket(socket.AF_UNIX); s.settimeout(2)
+          try:
+              s.connect("/var/lib/bedrock/run/pb/sock/b.sock"); print("connect_pb OK")
+          except OSError as e:
+              print("connect_pb", errno.errorcode.get(e.errno, e.errno))
+          print("procs", len([x for x in os.listdir("/proc") if x.isdigit()]))
+          print("shm", ",".join(sorted(os.listdir("/dev/shm"))) or "-")
+          try:
+              open(da + "/sock/ok", "w").close(); print("own_write OK")
+          except OSError as e:
+              print("own_write", errno.errorcode.get(e.errno, e.errno))
+          PY
+          BASE="-p User=bedrock-vm -p Group=bedrock -p UMask=0007 -p NoNewPrivileges=yes -p PrivateNetwork=yes -p ProtectHome=yes -p ProtectSystem=strict -p PrivateTmp=yes -p ProtectProc=invisible -p DevicePolicy=closed -p CapabilityBoundingSet= -p RestrictAddressFamilies=AF_UNIX -p SystemCallArchitectures=native"
+          HARD="-p PrivatePIDs=yes -p PrivateIPC=yes -p TemporaryFileSystem=/var/lib/bedrock/run:ro"
+          phase() {
+            N="$1"
+            DA=/var/lib/bedrock/run/pa; DB=/var/lib/bedrock/run/pb
+            sudo rm -rf $DA $DB
+            for D in $DA $DB; do
+              sudo install -d -o root -g bedrock -m 0750 $D
+              sudo install -d -o bedrock-vm -g bedrock -m 0770 $D/sock
+            done
+            X=""; XB=""; XA=""
+            if [ "$N" = hard ]; then X="$HARD"; XB="-p BindPaths=$DB"; XA="-p BindPaths=$DA"; fi
+            echo "=== PHASE $N"
+            sudo -n systemd-run --unit=pb-$N --collect $BASE $X $XB -p ReadWritePaths=$DB \
+              /usr/bin/python3 /var/lib/bedrock/img/b.py $DB; echo b_rc=$?
+            sleep 2
+            sudo -n systemd-run --pipe --wait --collect $BASE $X $XA -p ReadWritePaths=$DA \
+              /usr/bin/python3 /var/lib/bedrock/img/a.py $DA; echo a_rc=$?
+            sudo -n systemctl kill -s KILL pb-$N; sleep 1
+            sudo rm -f /dev/shm/pb_secret
+          }
+          phase base
+          phase hard
+          echo PROBE_DONE
