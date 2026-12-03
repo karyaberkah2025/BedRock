@@ -64,7 +64,7 @@ def build_monitor(state_dir, key_path, driver, policy_digest, vm_user="bedrock-v
     _check_identity(vm_user)
     _private(state_dir, True, "state")
     master = load_master_key(key_path)
-    anchor = FileAnchor(os.path.join(state_dir, "anchor.json"), subkey(master, b"cert"))
+    anchor = FileAnchor(os.path.join(state_dir, "anchor.json"), subkey(master, b"anchor"))
     ledger = FileLedger(os.path.join(state_dir, "ledger.jsonl"), anchor=anchor)
     verifier = Verifier(subkey(master, b"cert"))
     try:
