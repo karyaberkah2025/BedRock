@@ -53,7 +53,7 @@ def unit_args(run, mem, kernel, initrd, extra):
         f"RuntimeMaxSec={MAX_SECONDS}", "TimeoutStopSec=5", "Type=exec",
         "PrivateNetwork=yes", "ProtectHome=yes", "ProtectSystem=strict", "PrivateTmp=yes",
         "ProtectProc=invisible", "DevicePolicy=closed", "DeviceAllow=/dev/kvm rw",
-        "CapabilityBoundingSet=", "RestrictAddressFamilies=AF_UNIX",
+        "CapabilityBoundingSet=",
         "SystemCallArchitectures=native", f"ReadWritePaths={d}",
         "PrivatePIDs=yes", "PrivateIPC=yes",
         f"TemporaryFileSystem={BASE}:ro /dev/shm:ro", f"BindPaths={d}",
