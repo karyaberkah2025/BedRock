@@ -47,7 +47,7 @@ Makna status:
 - TESTED: tes yang relevan berjalan dan lulus pada baseline CI saat ini; bukti sabotase dicatat bila lapisan terkait memang disabotase. Status ini hanya mencakup assertion yang disebut, bukan semua kemungkinan serangan.
 - NOT RUN: bagian penting dari klaim invarian belum diuji end-to-end. Tes komponen yang disebut adalah bukti parsial, bukan pengganti uji yang belum dijalankan.
 
-Baseline setelah restore 4c-2c: unit 111 passed / 28 skipped; isolasi runtime 26 passed; VM legacy 11 passed. KVM probe skipped. Hasil ini bukan model-checking.
+Hasil baseline terkini: lihat run CI terakhir di main (jumlah tes sengaja tidak ditulis di sini agar tidak usang). Hasil CI bukan model-checking.
 
 | Invarian | Tes dan bukti yang tersedia | Status | Batas cakupan / catatan |
 |---|---|---|---|
@@ -64,11 +64,11 @@ Baseline setelah restore 4c-2c: unit 111 passed / 28 skipped; isolasi runtime 26
 | I11 — Status tidak diketahui dicatat UNKNOWN/ditolak, tidak diubah menjadi PASS | `tests/test_lifecycle.py::test_unknown_or_missing_cert_denied`; `tests/test_boot.py::test_replay_rejects_invalid`; `tests/test_boot.py::test_boot_refuses_inconsistent_ledger`; `tests/test_boot.py::test_verdict_before_restart_is_not_honored` | TESTED | UNKNOWN/missing verdict dan urutan replay yang invalid ditolak; verdict sebelum restart tidak diterima kembali. |
 
 ## 7. Fase 4c: pemisahan proses QEMU (TCB bertambah)
-- Peluncur berhak `bedrock-launch` (root, tetap, argumen divalidasi) dan aturan sudoers grup `bedrock`: bug di sini = root di host. Masuk TCB.
+- Peluncur berhak `bedrock-launch` (root, tetap, argumen divalidasi) dan aturan sudoers grup `bedrock-ctl`: bug di sini = root di host. Masuk TCB.
 - QEMU jalan sebagai uid `bedrock-vm` di unit systemd transien: tanpa capability, jaringan privat, filesystem read-only, hanya /dev/kvm, seccomp, batas memori/proses/CPU/waktu ditegakkan kernel (A1, A2, A5, I9).
-- Monitor harus anggota grup `bedrock` (baca log, sambung soket). Anggota grup itu bagian TCB.
+- Monitor harus anggota grup `bedrock` (baca log, sambung soket) dan `bedrock-ctl` (pakai peluncur). Anggota kedua grup itu bagian TCB; uid VM hanya di `bedrock`.
 - Batas diakui: satu uid untuk semua run; antar-run dipisah oleh namespace per unit (poin berikut), bukan oleh uid. Eksploit kernel atau KVM tetap di luar cakupan (bagian 3).
-- Pembatasan sudoers ke peluncur belum diuji di CI (runner punya sudo penuh); hanya sintaksnya diperiksa `visudo -cf`.
+- Pembatasan sudoers diuji dengan user non-sudo sungguhan (`bedrock-mon` dan `bedrock-vm`); user runner CI sendiri tetap punya sudo penuh dan tidak diuji untuk itu.
 
 - `QemuVM` (tanpa isolasi uid) hanya untuk pengembangan dan tes. Payload tak tepercaya wajib lewat `SystemdQemuVM`.
 - State Monitor (ledger, anchor, kunci HMAC) wajib di direktori milik uid Monitor mode 0700. Jangan pernah bergrup `bedrock` dengan bit grup: grup itu juga grup utama uid VM.

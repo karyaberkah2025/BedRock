@@ -1,5 +1,5 @@
 ---- MODULE RunLifecycle ----
-\* BEDROCK Fase 0. STATUS: DRAFT, BELUM dijalankan TLC.
+\* BEDROCK Fase 0. STATUS: DRAFT. TLC dijalankan di CI (workflow tlc) pada model terbatas; lihat RunLifecycle.cfg.
 \* Memodelkan: I3 (admission), I4/I5 (satu run satu VM, terminal),
 \* I6 (ledger append-only), I10 (crash lalu recovery), I11.
 \* TIDAK dimodelkan di sini (bukan sifat protokol): I1, I2, I7, I8, I9.
