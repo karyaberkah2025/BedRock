@@ -172,7 +172,7 @@ class SystemdQemuVM:
     def create(self, run):   # I4: gagal jika sudah ada
         self._check(run)
         r = self._run("prep", run)
-        if False:
+        if r.returncode == 3:
             raise FileExistsError(run)
         if r.returncode != 0:
             raise RuntimeError(f"prep gagal: {r.stderr.strip()}")
