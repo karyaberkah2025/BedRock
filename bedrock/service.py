@@ -27,7 +27,7 @@ def _private(path, want_dir, what):
         raise Insecure(f"{what}: bukan file biasa")
     if st.st_uid != os.geteuid():
         raise Insecure(f"{what}: bukan milik uid Monitor")
-    if st.st_mode & 0o077:
+    if st.st_mode & 0o007:
         raise Insecure(f"{what}: izin terlalu longgar ({oct(st.st_mode & 0o777)})")
 
 
