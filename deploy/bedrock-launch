@@ -83,7 +83,7 @@ def lock():
         die(2, "base belum dipasang (jalankan deploy/install.sh)")
     fd = os.open(os.path.join(BASE, ".lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     os.fchown(fd, 0, 0)
-    os.fchmod(fd, 0o600)
+    os.fchmod(fd, 0o666)
     f = os.fdopen(fd, "a")
     fcntl.flock(f, fcntl.LOCK_EX)
     return f
