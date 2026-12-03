@@ -73,3 +73,5 @@ Baseline setelah restore 4c-2c: unit 111 passed / 28 skipped; isolasi runtime 26
 - `QemuVM` (tanpa isolasi uid) hanya untuk pengembangan dan tes. Payload tak tepercaya wajib lewat `SystemdQemuVM`.
 - State Monitor (ledger, anchor, kunci HMAC) wajib di direktori milik uid Monitor mode 0700. Jangan pernah bergrup `bedrock` dengan bit grup: grup itu juga grup utama uid VM.
 - Antar-run (A4/T3): tiap unit punya PID namespace, IPC namespace, /dev/shm kosong read-only, dan hanya melihat direktori run miliknya (soket run lain tidak terjangkau). Butuh systemd >= 257 (PrivatePIDs). Terbukti oleh tes runtime dengan dua QEMU bersamaan.
+
+- Hanya anggota grup `bedrock-ctl` (uid Monitor) yang boleh memakai peluncur lewat sudo; uid VM (grup `bedrock`) tidak. Sebelumnya sudoers memakai grup `bedrock`, yang juga grup utama uid VM, sehingga hanya NoNewPrivileges di unit yang mencegah uid VM memanggil peluncur (cacat rancangan, diperbaiki di 4c-3a). Sekarang dibuktikan oleh tes dengan user non-sudo sungguhan.
