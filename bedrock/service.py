@@ -62,7 +62,6 @@ def _check_identity(vm_user):
 def build_monitor(state_dir, key_path, driver, policy_digest, vm_user="bedrock-vm"):
     """Satu-satunya jalur produksi merakit Monitor. Mengembalikan (monitor, verifier)."""
     _check_identity(vm_user)
-    _private(state_dir, True, "state")
     master = load_master_key(key_path)
     anchor = FileAnchor(os.path.join(state_dir, "anchor.json"), subkey(master, b"anchor"))
     ledger = FileLedger(os.path.join(state_dir, "ledger.jsonl"), anchor=anchor)
