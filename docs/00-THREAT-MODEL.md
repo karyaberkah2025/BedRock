@@ -75,3 +75,5 @@ Baseline setelah restore 4c-2c: unit 111 passed / 28 skipped; isolasi runtime 26
 - Antar-run (A4/T3): tiap unit punya PID namespace, IPC namespace, /dev/shm kosong read-only, dan hanya melihat direktori run miliknya (soket run lain tidak terjangkau). Butuh systemd >= 257 (PrivatePIDs). Terbukti oleh tes runtime dengan dua QEMU bersamaan.
 
 - Hanya anggota grup `bedrock-ctl` (uid Monitor) yang boleh memakai peluncur lewat sudo; uid VM (grup `bedrock`) tidak. Sebelumnya sudoers memakai grup `bedrock`, yang juga grup utama uid VM, sehingga hanya NoNewPrivileges di unit yang mencegah uid VM memanggil peluncur (cacat rancangan, diperbaiki di 4c-3a). Sekarang dibuktikan oleh tes dengan user non-sudo sungguhan.
+
+- Titik masuk produksi `bedrock.service.build_monitor` menolak start (fail closed) bila: berjalan sebagai root atau uid VM; direktori state atau file kunci bukan milik uid Monitor, symlink, atau izinnya terbuka untuk grup/other; kunci kurang dari 32 byte. Kunci anchor dan sertifikat diturunkan terpisah dari satu kunci induk. Belum dites: pemilik file milik uid lain (butuh root).
