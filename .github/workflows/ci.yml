@@ -91,7 +91,7 @@ jobs:
           sudo install -m 0644 -o root -g root /tmp/vmlinuz /var/lib/bedrock/img/vmlinuz
           sudo install -m 0644 -o root -g root /tmp/initramfs.gz /var/lib/bedrock/img/initramfs.gz
           sudo usermod -aG bedrock,bedrock-ctl runner
-          sudo useradd -r -M -s /usr/sbin/nologin -g bedrock -G bedrock-ctl bedrock-mon
+          sudo useradd -r -M -s /usr/sbin/nologin -g bedrock bedrock-mon
       - name: Tes isolasi (QEMU sebagai uid terpisah)
         run: |
           sudo -n setpriv --reuid=runner --regid=bedrock --init-groups \
