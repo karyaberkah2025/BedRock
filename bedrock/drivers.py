@@ -179,7 +179,7 @@ class SystemdQemuVM:
 
     def start(self, run):
         self._check(run)
-        r = self._run("start", run, self.mem, self.kernel, self.initrd, (self.extra_cmdline + " " + os.environ.get("BEDROCK_CANARY", "")).strip())
+        r = self._run("start", run, self.mem, self.kernel, self.initrd, self.extra_cmdline)
         if r.returncode != 0:
             raise RuntimeError(f"start gagal: {r.stderr.strip()}")
 
