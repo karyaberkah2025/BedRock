@@ -134,7 +134,7 @@ def cmd_destroy(run):
         time.sleep(0.1)
     d = os.path.join(BASE, run)
     with lock():
-        for p in (os.path.join(d, "created"), os.path.join(d, "sock", "b.sock")):
+        for p in (os.path.join(d, "sock", "b.sock"),):
             try:
                 os.unlink(p)
             except FileNotFoundError:
