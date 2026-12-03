@@ -56,7 +56,7 @@ def unit_args(run, mem, kernel, initrd, extra):
         "CapabilityBoundingSet=", "RestrictAddressFamilies=AF_UNIX",
         "SystemCallArchitectures=native", f"ReadWritePaths={d}",
         "PrivatePIDs=yes", "PrivateIPC=yes",
-        f"TemporaryFileSystem={BASE}:ro", f"BindPaths={d}",
+        f"TemporaryFileSystem={BASE}:ro /dev/shm:ro", f"BindPaths={d}",
     ]
     qemu = [
         QEMU, "-name", f"bedrock-{run}", "-enable-kvm", "-cpu", "host", "-m", str(mem_i),
