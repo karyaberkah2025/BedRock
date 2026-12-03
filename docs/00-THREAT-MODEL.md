@@ -53,3 +53,4 @@ SPEC | MODEL-CHECKED | TESTED | NOT RUN.
 - Pembatasan sudoers ke peluncur belum diuji di CI (runner punya sudo penuh); hanya sintaksnya diperiksa `visudo -cf`.
 
 - `QemuVM` (tanpa isolasi uid) hanya untuk pengembangan dan tes. Payload tak tepercaya wajib lewat `SystemdQemuVM`.
+- State Monitor (ledger, anchor, kunci HMAC) wajib di direktori milik uid Monitor mode 0700. Jangan pernah bergrup `bedrock` dengan bit grup: grup itu juga grup utama uid VM.
