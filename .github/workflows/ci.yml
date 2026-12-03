@@ -2,7 +2,7 @@ name: ci
 on:
   workflow_dispatch:
   push:
-    paths: ['bedrock/**', 'tests/**', 'deploy/**', 'docs/**', '.github/workflows/ci.yml']
+    paths: ['bedrock/**', 'tests/**', 'deploy/**', '.github/workflows/ci.yml']
 jobs:
   tests:
     runs-on: ubuntu-latest
