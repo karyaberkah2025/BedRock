@@ -1,6 +1,6 @@
 # BEDROCK — Threat Model & Invariants (Fase 0)
 
-Status: DRAFT. Belum dieksekusi, belum diverifikasi.
+Status: DRAFT. Sebagian invarian telah diuji; status dan batas bukti dirinci di bagian 6. Ini bukan klaim keamanan menyeluruh atau kesiapan produksi.
 
 ## 1. Aset yang dilindungi
 - A1: host, kunci, dan rahasia di luar sandbox
@@ -41,9 +41,27 @@ Status: DRAFT. Belum dieksekusi, belum diverifikasi.
 Tiap invarian wajib punya (a) tes yang GAGAL jika lapisannya dicabut, dan (b) status:
 SPEC | MODEL-CHECKED | TESTED | NOT RUN.
 
-| Invarian | Status |
-|---|---|
-| I1-I11 | SPEC |
+Makna status:
+- SPEC: baru dinyatakan dalam spesifikasi; belum ada bukti eksekusi.
+- MODEL-CHECKED: model checker dijalankan dan hasilnya tersedia. Tidak ada invarian yang mendapat status ini pada revisi ini.
+- TESTED: tes yang relevan berjalan dan lulus pada baseline CI saat ini; bukti sabotase dicatat bila lapisan terkait memang disabotase. Status ini hanya mencakup assertion yang disebut, bukan semua kemungkinan serangan.
+- NOT RUN: bagian penting dari klaim invarian belum diuji end-to-end. Tes komponen yang disebut adalah bukti parsial, bukan pengganti uji yang belum dijalankan.
+
+Baseline setelah restore 4c-2c: unit 111 passed / 28 skipped; isolasi runtime 26 passed; VM legacy 11 passed. KVM probe skipped. Hasil ini bukan model-checking.
+
+| Invarian | Tes dan bukti yang tersedia | Status | Batas cakupan / catatan |
+|---|---|---|---|
+| I1 — Tidak ada otoritas ambient; efek hanya lewat Broker | `tests/test_qemu_broker.py::test_guest_requests_are_mediated_by_broker`; `tests/test_broker.py::test_default_deny_without_capability`; `tests/test_broker.py::test_unknown_op_denied_and_never_executed`; `tests/test_launcher.py::test_filesystem_network_devices_closed` | NOT RUN | Jalur permintaan melalui Broker dan pembatasan konfigurasi diuji. Belum ada kampanye adversarial yang membuktikan seluruh kemungkinan efek host tidak memiliki jalur bypass di luar Broker. |
+| I2 — Default tolak | `tests/test_broker.py::test_default_deny_without_capability`; `tests/test_broker.py::test_unknown_op_denied_and_never_executed`; `tests/test_broker.py::test_capability_without_handler_refused`; `tests/test_cert.py::test_invalid_certificates_denied`; `tests/test_cert.py::test_no_verifier_fails_closed` | TESTED | Mencakup operasi tanpa capability, operasi tak dikenal, handler tidak terdaftar, sertifikat invalid, dan verifier yang tidak tersedia. |
+| I3 — Admission hanya setelah sertifikat valid; UNKNOWN = DENY | `tests/test_cert.py::test_valid_certificate_admits`; `tests/test_cert.py::test_invalid_certificates_denied`; `tests/test_cert.py::test_old_certificate_rejected_after_restart`; `tests/test_lifecycle.py::test_unknown_or_missing_cert_denied` | TESTED | Menguji validasi MAC, policy, epoch, run, capability, dan kondisi UNKNOWN/missing. |
+| I4 — Satu run satu VM tanpa state bersama antar-run | `tests/test_launcher.py::test_runs_are_isolated_from_each_other`; `tests/test_isolation_vm.py::test_concurrent_runs_cannot_see_each_other` | TESTED | Runtime dengan dua QEMU bersamaan memverifikasi direktori/socket, PID, /dev/shm, dan SysV IPC. Sabotase S1–S5 masing-masing terdeteksi; S1 menghasilkan procs=2, S2 membuat run B terlihat dan socket tersambung, S3 membocorkan canary /dev/shm, S4 membocorkan SysV IPC, S5 merusak akses tulis run QEMU. |
+| I5 — Setiap run berakhir DESTROYED; tidak kembali RUNNING | `tests/test_lifecycle.py::test_happy_path_and_terminal`; `tests/test_lifecycle.py::test_crash_recovery_destroys_and_never_resumes`; `tests/test_isolation_vm.py::test_destroy_kills_unit_and_is_idempotent`; `tests/test_qemu_vm.py::test_destroy_really_kills_process` | TESTED | Menguji terminal state, penolakan start ulang, destroy unit, dan hilangnya proses. |
+| I6 — Ledger append-only, urutan event valid, dan tidak dapat diubah dari UID VM | `tests/test_file_ledger.py::test_tamper_in_middle_is_fatal`; `tests/test_file_ledger.py::test_deleted_line_is_fatal`; `tests/test_anchor.py::test_clean_truncation_detected`; `tests/test_anchor.py::test_tampered_anchor_detected`; `tests/test_isolation_state.py::test_vm_user_cannot_reach_monitor_state_or_process[dir755]` | TESTED | C1 membuktikan read/append ledger menjadi ALLOWED ketika mode ledger disabotase; C2 membuktikan read anchor menjadi ALLOWED saat mode anchor dilonggarkan. Kedua tes runtime gagal pada sabotase dan restore kembali hijau. Tidak mengklaim perlindungan terhadap host/root yang sudah dikuasai. |
+| I7 — Rahasia tidak pernah masuk ke VM | `tests/test_isolation_state.py::test_vm_user_cannot_reach_monitor_state_or_process[dir700]`; `tests/test_isolation_state.py::test_vm_user_cannot_reach_monitor_state_or_process[dir755]` | NOT RUN | Tes parsial menolak akses UID VM ke file key, ledger/anchor, `/proc/<pid>/environ`, dan file descriptor proses Monitor. Belum ada pemeriksaan end-to-end yang membuktikan rahasia tidak pernah masuk ke guest memory, command line, initrd, perangkat, atau log. Pemeriksaan `open_mem`/ptrace bukan kontrol positif karena Yama menolaknya bahkan untuk UID yang sama. |
+| I8 — Egress jaringan default tolak; akses yang diizinkan hanya lewat Broker | `tests/test_launcher.py::test_filesystem_network_devices_closed`; `tests/test_isolation_vm.py::test_qemu_has_private_network_namespace`; `tests/test_qemu_vm.py::test_guest_boots_without_network_and_is_destroyed`; `tests/test_qemu_broker.py::test_guest_requests_are_mediated_by_broker` | NOT RUN | Konfigurasi AF_UNIX-only, NIC none, dan namespace jaringan privat diuji. Belum ada tes adversarial end-to-end dari guest yang mencoba egress langsung ke host/jaringan eksternal sambil memastikan hanya Broker yang dapat memberi efek. |
+| I9 — Batas CPU, memori, waktu, dan kuota; pelanggaran menghancurkan run | `tests/test_launcher.py::test_kernel_enforced_resource_limits`; `tests/test_isolation_vm.py::test_kernel_enforces_limits_on_running_unit`; `tests/test_isolation_vm.py::test_unit_has_wall_clock_limit` | TESTED | Memori, pids, CPU, dan RuntimeMax diuji pada unit/runtime. Pada fase sebelumnya sabotase MemoryMax, TasksMax, dan CPUQuota terdeteksi oleh tes terkait. |
+| I10 — Crash/recovery: run ambigu dihancurkan, tidak dilanjutkan | `tests/test_lifecycle.py::test_crash_recovery_destroys_and_never_resumes`; `tests/test_lifecycle.py::test_orphan_vm_destroyed_on_recovery`; `tests/test_boot.py::test_boot_destroys_live_runs_and_orphans`; `tests/test_boot.py::test_crash_during_recovery_is_retried`; `tests/test_qemu_vm.py::test_orphan_vm_destroyed_after_monitor_restart` | TESTED | Menguji beberapa jalur crash, orphan, restart Monitor, dan retry recovery. Tidak mengklaim chaos test pada setiap instruksi atau setiap kemungkinan titik crash. |
+| I11 — Status tidak diketahui dicatat UNKNOWN/ditolak, tidak diubah menjadi PASS | `tests/test_lifecycle.py::test_unknown_or_missing_cert_denied`; `tests/test_boot.py::test_replay_rejects_invalid`; `tests/test_boot.py::test_boot_refuses_inconsistent_ledger`; `tests/test_boot.py::test_verdict_before_restart_is_not_honored` | TESTED | UNKNOWN/missing verdict dan urutan replay yang invalid ditolak; verdict sebelum restart tidak diterima kembali. |
 
 ## 7. Fase 4c: pemisahan proses QEMU (TCB bertambah)
 - Peluncur berhak `bedrock-launch` (root, tetap, argumen divalidasi) dan aturan sudoers grup `bedrock`: bug di sini = root di host. Masuk TCB.
