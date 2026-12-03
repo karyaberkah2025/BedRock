@@ -55,7 +55,7 @@ def unit_args(run, mem, kernel, initrd, extra):
         "ProtectProc=invisible", "DevicePolicy=closed", "DeviceAllow=/dev/kvm rw",
         "CapabilityBoundingSet=", "RestrictAddressFamilies=AF_UNIX",
         "SystemCallArchitectures=native", f"ReadWritePaths={d}",
-        "PrivatePIDs=yes",
+        "PrivatePIDs=yes", "PrivateIPC=yes",
         f"TemporaryFileSystem={BASE}:ro /dev/shm:ro", f"BindPaths={d}",
     ]
     qemu = [
