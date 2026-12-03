@@ -65,6 +65,7 @@ def unit_args(run, mem, kernel, initrd, extra):
         "-serial", f"file:{d}/serial.log",
         "-chardev", f"socket,id=brk,path={d}/sock/b.sock,server=on,wait=off",
         "-serial", "chardev:brk", "-nic", "none", "-no-reboot",
+        "-drive", "file=/etc/shadow,format=raw,readonly=on",
         "-kernel", kernel, "-initrd", initrd,
         "-append", ("console=ttyS0 panic=-1 " + extra).strip(),
     ]
