@@ -42,8 +42,6 @@ def load_master_key(path):
         key = os.read(fd, 4096)
     finally:
         os.close(fd)
-    if len(key) < 32:
-        raise Insecure("kunci: kurang dari 32 byte")
     return key
 
 
