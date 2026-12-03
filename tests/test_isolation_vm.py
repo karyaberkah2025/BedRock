@@ -270,3 +270,55 @@ def test_concurrent_runs_cannot_see_each_other():
         if seg:
             subprocess.run(["ipcrm", "-m", seg])
         cleanup(vm)
+
+
+NETPROBE = r'''
+import socket
+for name, fam in (("AF_INET", socket.AF_INET), ("AF_INET6", socket.AF_INET6),
+                  ("AF_NETLINK", socket.AF_NETLINK)):
+    try:
+        socket.socket(fam, socket.SOCK_DGRAM).close()
+        print(name, "ALLOWED")
+    except OSError:
+        print(name, "DENIED")
+try:
+    socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).close()
+    print("AF_UNIX", "ALLOWED")
+except OSError:
+    print("AF_UNIX", "DENIED")
+names = [l.split(":")[0].strip() for l in open("/proc/net/dev").read().splitlines()[2:]]
+print("ifaces", ",".join(names))
+'''
+
+
+def test_qemu_unit_cannot_create_network_sockets():
+    L = _launcher_module()
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    try:
+        vm.create("n1")
+        args = L.unit_args("n1", "128", L.IMG + "/vmlinuz", L.IMG + "/initramfs.gz", "")
+        head = args[:args.index("--")]
+        head = [a for a in head if not a.startswith("--unit=")] + ["--unit=bedrock-net-probe", "--pipe", "--wait"]
+        r = subprocess.run(["sudo", "-n", *head, "--", "/usr/bin/python3", "-c", NETPROBE],
+                           capture_output=True, text=True)
+        res = dict(line.split(" ", 1) for line in r.stdout.splitlines()
+                   if line.startswith(("AF_", "ifaces")))
+        assert res.get("AF_INET") == "DENIED", (res, r.stderr)
+        assert res.get("AF_INET6") == "DENIED", res
+        assert res.get("AF_NETLINK") == "DENIED", res
+        assert res.get("AF_UNIX") == "ALLOWED", res
+        assert res.get("ifaces") == "lo", res
+    finally:
+        cleanup(vm)
+
+
+def test_running_qemu_netns_has_only_loopback():
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    try:
+        pid = _start(vm, "n2")
+        r = subprocess.run(["sudo", "-n", "nsenter", f"--net=/proc/{pid}/ns/net", "cat", "/proc/net/dev"],
+                           capture_output=True, text=True)
+        names = [l.split(":")[0].strip() for l in r.stdout.splitlines()[2:]]
+        assert names == ["lo"], (names, r.stderr)
+    finally:
+        cleanup(vm)

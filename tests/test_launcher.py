@@ -77,3 +77,26 @@ def test_runs_are_isolated_from_each_other():
               "TemporaryFileSystem=/var/lib/bedrock/run:ro /dev/shm:ro",
               "BindPaths=/var/lib/bedrock/run/a", "ReadWritePaths=/var/lib/bedrock/run/a"):
         assert p in props
+
+
+ALLOWED_QEMU_OPTS = {
+    "-name", "-enable-kvm", "-cpu", "-m", "-sandbox", "-nodefaults", "-no-user-config",
+    "-display", "-monitor", "-serial", "-chardev", "-nic", "-no-reboot",
+    "-kernel", "-initrd", "-append",
+}
+
+
+def test_qemu_exposes_only_allowlisted_options():
+    _, q = _split(ARGS)
+    opts = {a for a in q if a.startswith("-")}
+    assert opts <= ALLOWED_QEMU_OPTS, opts - ALLOWED_QEMU_OPTS
+    for bad in ("-drive", "-hda", "-hdb", "-cdrom", "-fsdev", "-virtfs", "-device", "-netdev",
+                "-usb", "-net", "-parallel", "-spice", "-vnc", "-qmp", "-gdb", "-incoming",
+                "-snapshot", "-add-fd", "-object"):
+        assert bad not in q
+    assert q[q.index("-monitor") + 1] == "none"
+    assert q[q.index("-display") + 1] == "none"
+    assert [q[i + 1] for i, a in enumerate(q) if a == "-serial"] == [
+        "file:/var/lib/bedrock/run/a/serial.log", "chardev:brk"]
+    assert q[q.index("-chardev") + 1].startswith(
+        "socket,id=brk,path=/var/lib/bedrock/run/a/sock/b.sock,server=on")
