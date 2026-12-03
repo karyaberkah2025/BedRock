@@ -69,3 +69,11 @@ def test_rejects_unsafe_cmdline_and_images():
     for bad in ("/tmp/vmlinuz", "/var/lib/bedrock/img/../../../etc/passwd"):
         with pytest.raises(SystemExit):
             L.check_img(bad)
+
+
+def test_runs_are_isolated_from_each_other():
+    props, _ = _split(ARGS)
+    for p in ("PrivatePIDs=yes", "PrivateIPC=yes",
+              "TemporaryFileSystem=/var/lib/bedrock/run:ro /dev/shm:ro",
+              "BindPaths=/var/lib/bedrock/run/a", "ReadWritePaths=/var/lib/bedrock/run/a"):
+        assert p in props

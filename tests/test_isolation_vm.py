@@ -209,3 +209,64 @@ def test_lock_permissions_are_repaired_on_upgrade():
     finally:
         cleanup(vm)
 
+
+
+ISOPROBE = r'''
+import errno, os, socket
+print("runs", ",".join(sorted(os.listdir("/var/lib/bedrock/run"))))
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(2)
+try:
+    s.connect("/var/lib/bedrock/run/c2/sock/b.sock")
+    print("connect OK")
+except OSError as e:
+    print("connect", errno.errorcode.get(e.errno, e.errno))
+print("procs", len([x for x in os.listdir("/proc") if x.isdigit()]))
+print("shm", ",".join(sorted(os.listdir("/dev/shm"))) or "-")
+print("sysv", len(open("/proc/sysvipc/shm").read().splitlines()) - 1)
+'''
+
+
+def _launcher_module():
+    import importlib.machinery
+    import importlib.util
+    path = os.path.join(os.path.dirname(__file__), "..", "deploy", "bedrock-launch")
+    loader = importlib.machinery.SourceFileLoader("bedrock_launch_rt", path)
+    spec = importlib.util.spec_from_loader("bedrock_launch_rt", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def test_concurrent_runs_cannot_see_each_other():
+    L = _launcher_module()
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    shm_secret = "/dev/shm/bedrock_iso_secret"
+    seg = None
+    try:
+        vm.create("c1")
+        _start(vm, "c2")   # korban: QEMU nyata dengan soket hidup
+        assert wait_for(lambda: os.path.exists(vm.sock_path("c2")))
+        subprocess.run(["sudo", "-n", "sh", "-c", f"echo x > {shm_secret}"], check=True)
+        out = subprocess.run(["ipcmk", "-M", "4096"], capture_output=True, text=True, check=True).stdout
+        seg = out.split()[-1]
+        args = L.unit_args("c1", "128", L.IMG + "/vmlinuz", L.IMG + "/initramfs.gz", "")
+        head = args[:args.index("--")]
+        head = [a for a in head if not a.startswith("--unit=")] + ["--unit=bedrock-iso-probe", "--pipe", "--wait"]
+        r = subprocess.run(["sudo", "-n", *head, "--", "/usr/bin/python3", "-c", ISOPROBE],
+                           capture_output=True, text=True)
+        res = {}
+        for line in r.stdout.splitlines():
+            k, _, v = line.partition(" ")
+            if k in ("runs", "connect", "procs", "shm", "sysv"):
+                res[k] = v
+        assert res.get("runs") == "c1", (res, r.stderr)
+        assert res.get("connect") == "ENOENT", res
+        assert res.get("procs") == "1", res
+        assert res.get("shm") == "-", res
+        assert res.get("sysv") == "0", res
+    finally:
+        subprocess.run(["sudo", "-n", "rm", "-f", shm_secret])
+        if seg:
+            subprocess.run(["ipcrm", "-m", seg])
+        cleanup(vm)

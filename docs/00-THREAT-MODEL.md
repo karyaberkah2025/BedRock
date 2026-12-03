@@ -49,8 +49,9 @@ SPEC | MODEL-CHECKED | TESTED | NOT RUN.
 - Peluncur berhak `bedrock-launch` (root, tetap, argumen divalidasi) dan aturan sudoers grup `bedrock`: bug di sini = root di host. Masuk TCB.
 - QEMU jalan sebagai uid `bedrock-vm` di unit systemd transien: tanpa capability, jaringan privat, filesystem read-only, hanya /dev/kvm, seccomp, batas memori/proses/CPU/waktu ditegakkan kernel (A1, A2, A5, I9).
 - Monitor harus anggota grup `bedrock` (baca log, sambung soket). Anggota grup itu bagian TCB.
-- Batas diakui: satu uid untuk semua run; run bersamaan belum terisolasi (A4/T3). Eksploit kernel atau KVM tetap di luar cakupan (bagian 3).
+- Batas diakui: satu uid untuk semua run; antar-run dipisah oleh namespace per unit (poin berikut), bukan oleh uid. Eksploit kernel atau KVM tetap di luar cakupan (bagian 3).
 - Pembatasan sudoers ke peluncur belum diuji di CI (runner punya sudo penuh); hanya sintaksnya diperiksa `visudo -cf`.
 
 - `QemuVM` (tanpa isolasi uid) hanya untuk pengembangan dan tes. Payload tak tepercaya wajib lewat `SystemdQemuVM`.
 - State Monitor (ledger, anchor, kunci HMAC) wajib di direktori milik uid Monitor mode 0700. Jangan pernah bergrup `bedrock` dengan bit grup: grup itu juga grup utama uid VM.
+- Antar-run (A4/T3): tiap unit punya PID namespace, IPC namespace, /dev/shm kosong read-only, dan hanya melihat direktori run miliknya (soket run lain tidak terjangkau). Butuh systemd >= 257 (PrivatePIDs). Terbukti oleh tes runtime dengan dua QEMU bersamaan.
