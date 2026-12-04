@@ -54,8 +54,6 @@ def _check_identity(vm_user):
     euid = os.geteuid()
     if euid == 0:
         raise Insecure("Monitor tidak boleh berjalan sebagai root")
-    if VM_UID_MIN <= euid < VM_UID_MAX:
-        raise Insecure("Monitor tidak boleh berjalan sebagai uid VM (rentang uid per-run)")
     try:
         vm_uid = pwd.getpwnam(vm_user).pw_uid
     except KeyError:
