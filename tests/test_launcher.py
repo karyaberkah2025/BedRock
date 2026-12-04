@@ -21,7 +21,7 @@ def _split(args):
 
 def test_runs_as_separate_unprivileged_user():
     props, _ = _split(ARGS)
-    for p in ("User=61000", "Group=61000", "NoNewPrivileges=yes", "CapabilityBoundingSet="):
+    for p in ("User=bedrock-vm0", "Group=bedrock-vm0", "NoNewPrivileges=yes", "CapabilityBoundingSet="):
         assert p in props
     assert "Group=bedrock" not in props
 
@@ -104,7 +104,7 @@ def test_qemu_exposes_only_allowlisted_options():
 
 def test_uid_per_run_props():
     props, _ = _split(L.unit_args("a", "128", L.IMG + "/k", L.IMG + "/i", "", uid=61005))
-    for p in ("User=61005", "Group=61005", "SupplementaryGroups=kvm", "UMask=0007"):
+    for p in ("User=bedrock-vm5", "Group=bedrock-vm5", "SupplementaryGroups=kvm", "UMask=0007"):
         assert p in props
     assert "Group=bedrock" not in props
 
@@ -117,32 +117,52 @@ def _fake_runs(tmp_path, uids):
         (d / "uid").write_text(str(u))
 
 
+class _Acct:
+    def __init__(self, name):
+        self.pw_name = name
+        self.gr_name = name
+
+
+def _pool_accounts(monkeypatch, missing=()):
+    def lookup(u):
+        if u in missing or not (L.UID_BASE <= u < L.UID_BASE + L.UID_COUNT):
+            raise KeyError(u)
+        return _Acct(L.vm_name(u))
+
+    monkeypatch.setattr(L.pwd, "getpwuid", lookup)
+    monkeypatch.setattr(L.grp, "getgrgid", lookup)
+
+
 def test_alloc_uid_picks_lowest_free(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "BASE", str(tmp_path))
+    _pool_accounts(monkeypatch)
     assert L.alloc_uid() == 61000
     _fake_runs(tmp_path, [61000, 61001, 61003])
     assert L.alloc_uid() == 61002
 
 
-def test_alloc_uid_ignores_destroyed_and_skips_existing_accounts(tmp_path, monkeypatch):
+def test_alloc_uid_ignores_destroyed_runs_and_skips_uids_without_pool_account(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "BASE", str(tmp_path))
+    _pool_accounts(monkeypatch)
     d = tmp_path / "gone"
     d.mkdir()
     (d / "uid").write_text("61000")   # tanpa marker created = run sudah dihancurkan
     assert L.alloc_uid() == 61000
-
-    def fake_getpwuid(u):
-        if u == 61000:
-            return object()
-        raise KeyError(u)
-
-    monkeypatch.setattr(L.pwd, "getpwuid", fake_getpwuid)
+    _pool_accounts(monkeypatch, missing={61000})
     assert L.alloc_uid() == 61001
 
 
 def test_alloc_uid_exhaustion_exits(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "BASE", str(tmp_path))
+    _pool_accounts(monkeypatch)
     _fake_runs(tmp_path, range(L.UID_BASE, L.UID_BASE + L.UID_COUNT))
+    with pytest.raises(SystemExit):
+        L.alloc_uid()
+
+
+def test_alloc_uid_refuses_when_pool_accounts_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "BASE", str(tmp_path))
+    _pool_accounts(monkeypatch, missing=set(range(L.UID_BASE, L.UID_BASE + L.UID_COUNT)))
     with pytest.raises(SystemExit):
         L.alloc_uid()
 
