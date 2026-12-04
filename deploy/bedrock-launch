@@ -52,7 +52,7 @@ def unit_args(run, mem, kernel, initrd, extra, uid=UID_BASE):
     d = f"{BASE}/{run}"
     mem_i = int(mem)
     props = [
-        f"User={vm_name(uid)}", "Group=bedrock", "SupplementaryGroups=kvm", "UMask=0007",
+        f"User={vm_name(uid)}", f"Group={vm_name(uid)}", "SupplementaryGroups=kvm", "UMask=0007",
         "NoNewPrivileges=yes", f"MemoryMax={mem_i + 384}M", "TasksMax=32", "CPUQuota=100%",
         "LimitFSIZE=1073741824", "LimitCORE=0", "LimitNOFILE=512",
         f"RuntimeMaxSec={MAX_SECONDS}", "TimeoutStopSec=5", "Type=exec",
