@@ -53,7 +53,7 @@ def serve(path, broker, timeout=60, watch=None):
                     return "DESTROY"
                 if broker.should_destroy:
                     return "DESTROY"
-            if False:   # framing hilang: jangan lanjut
+            if len(buf) > MAX_LINE:   # framing hilang: jangan lanjut
                 return "DESTROY"
         return "TIMEOUT"
     finally:
