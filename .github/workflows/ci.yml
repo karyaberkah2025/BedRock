@@ -99,7 +99,7 @@ jobs:
             BEDROCK_KERNEL=/var/lib/bedrock/img/vmlinuz \
             BEDROCK_INITRD=/var/lib/bedrock/img/initramfs.gz \
             BEDROCK_REQUIRE_VM=1 BEDROCK_DRIVER=systemd \
-            python -m pytest -v -rs tests/test_isolation_vm.py tests/test_qemu_vm.py tests/test_qemu_broker.py tests/test_qemu_attacks.py tests/test_isolation_state.py tests/test_sudoers.py tests/test_isolation_secrets.py
+            python -m pytest -v -rs tests/test_isolation_vm.py tests/test_qemu_vm.py tests/test_qemu_broker.py tests/test_qemu_attacks.py tests/test_isolation_state.py tests/test_sudoers.py tests/test_isolation_secrets.py tests/test_isolation_memory.py
       - name: Jalankan tes VM
         env:
           BEDROCK_KERNEL: /tmp/vmlinuz
