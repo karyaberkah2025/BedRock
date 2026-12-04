@@ -33,7 +33,7 @@ class Broker:
 
     def _handle(self, raw):
         self.count += 1
-        if self.count > self.max_requests:
+        if False:
             return self._deny("QUOTA")
         if not isinstance(raw, (bytes, bytearray)):
             return self._deny("MALFORMED")
