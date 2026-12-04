@@ -10,6 +10,9 @@ from .file_ledger import FileLedger
 from .monitor import Monitor
 
 
+VM_UID_MIN, VM_UID_MAX = 61000, 61128
+
+
 class Insecure(Exception):
     """Konfigurasi Monitor tidak aman: tolak start (fail closed)."""
 
@@ -51,6 +54,8 @@ def _check_identity(vm_user):
     euid = os.geteuid()
     if euid == 0:
         raise Insecure("Monitor tidak boleh berjalan sebagai root")
+    if VM_UID_MIN <= euid < VM_UID_MAX:
+        raise Insecure("Monitor tidak boleh berjalan sebagai uid VM (rentang uid per-run)")
     try:
         vm_uid = pwd.getpwnam(vm_user).pw_uid
     except KeyError:

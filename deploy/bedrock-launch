@@ -13,7 +13,8 @@ import time
 
 BASE = "/var/lib/bedrock/run"
 IMG = "/var/lib/bedrock/img"
-VM_USER, VM_GROUP = "bedrock-vm", "bedrock"
+VM_GROUP = "bedrock"
+UID_BASE, UID_COUNT = 61000, 128
 PREFIX = "bedrock-run-"
 RUN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}")
 CMD_RE = re.compile(r"[A-Za-z0-9._=,:/ -]{0,200}")
@@ -43,11 +44,11 @@ def check_img(path):
     return real
 
 
-def unit_args(run, mem, kernel, initrd, extra):
+def unit_args(run, mem, kernel, initrd, extra, uid=UID_BASE):
     d = f"{BASE}/{run}"
     mem_i = int(mem)
     props = [
-        f"User={VM_USER}", f"Group={VM_GROUP}", "SupplementaryGroups=kvm", "UMask=0007",
+        f"User={uid}", f"Group={uid}", "SupplementaryGroups=kvm", "UMask=0007",
         "NoNewPrivileges=yes", f"MemoryMax={mem_i + 384}M", "TasksMax=32", "CPUQuota=100%",
         "LimitFSIZE=1073741824", "LimitCORE=0", "LimitNOFILE=512",
         f"RuntimeMaxSec={MAX_SECONDS}", "TimeoutStopSec=5", "Type=exec",
@@ -91,6 +92,33 @@ def lock():
     return f
 
 
+def alloc_uid():
+    used = set()
+    for name in os.listdir(BASE):
+        d = os.path.join(BASE, name)
+        if os.path.exists(os.path.join(d, "created")):
+            try:
+                with open(os.path.join(d, "uid")) as f:
+                    used.add(int(f.read().strip()))
+            except (OSError, ValueError):
+                pass
+    for uid in range(UID_BASE, UID_BASE + UID_COUNT):
+        if uid in used:
+            continue
+        try:
+            pwd.getpwuid(uid)
+            continue
+        except KeyError:
+            pass
+        try:
+            grp.getgrgid(uid)
+            continue
+        except KeyError:
+            pass
+        return uid
+    die(6, "tidak ada uid VM bebas")
+
+
 def cmd_prep(run):
     check_run(run)
     d = os.path.join(BASE, run)
@@ -100,17 +128,20 @@ def cmd_prep(run):
         if unit_state(f"{PREFIX}{run}.service") not in ("inactive", "failed"):
             die(5, "unit lama masih ada")
         shutil.rmtree(d, ignore_errors=True)
-        uid = pwd.getpwnam(VM_USER).pw_uid
         gid = grp.getgrnam(VM_GROUP).gr_gid
-        os.mkdir(d, 0o750)
+        uid = alloc_uid()
+        os.mkdir(d, 0o751)
         os.chown(d, 0, gid)
-        os.mkdir(os.path.join(d, "sock"), 0o770)
-        os.chown(os.path.join(d, "sock"), uid, gid)
-        for name, mode in (("serial.log", 0o660), ("created", 0o640)):
+        sock = os.path.join(d, "sock")
+        os.mkdir(sock, 0o770)
+        os.chown(sock, uid, gid)
+        os.chmod(sock, 0o2770)
+        for name, mode, owner in (("serial.log", 0o640, uid), ("uid", 0o640, 0), ("created", 0o640, 0)):
             fd = os.open(os.path.join(d, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
-            os.fchown(fd, 0, gid)
+            os.fchown(fd, owner, gid)
+            if name == "uid":
+                os.write(fd, str(uid).encode())
             os.close(fd)
-
 
 def cmd_start(run, mem, kernel, initrd, extra):
     check_run(run)
@@ -119,10 +150,17 @@ def cmd_start(run, mem, kernel, initrd, extra):
     if not CMD_RE.fullmatch(extra):
         die(2, "cmdline tidak valid")
     kernel, initrd = check_img(kernel), check_img(initrd)
-    if not os.path.exists(os.path.join(BASE, run, "created")):
+    d = os.path.join(BASE, run)
+    if not os.path.exists(os.path.join(d, "created")):
         die(4, "run belum dibuat")
-    sys.exit(subprocess.run(unit_args(run, mem, kernel, initrd, extra)).returncode)
-
+    try:
+        with open(os.path.join(d, "uid")) as f:
+            uid = int(f.read().strip())
+    except (OSError, ValueError):
+        die(4, "uid run tidak terbaca")
+    if not UID_BASE <= uid < UID_BASE + UID_COUNT:
+        die(4, "uid run di luar rentang")
+    sys.exit(subprocess.run(unit_args(run, mem, kernel, initrd, extra, uid)).returncode)
 
 def cmd_destroy(run):
     check_run(run)

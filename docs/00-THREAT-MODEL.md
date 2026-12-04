@@ -81,6 +81,8 @@ Hasil baseline terkini: lihat run CI terakhir di main (jumlah tes sengaja tidak 
 
 - Bukti Fase 6: fuzzing properti Broker dan kanal (tests/test_fuzz_broker.py): Broker tidak pernah melempar, tidak pernah menjalankan op tanpa capability, kuota dan pelanggaran dihitung tepat, balasan selalu terbatas; kanal menghancurkan run bila baris tanpa newline melebihi batas, setelah tiga pelanggaran, atau setelah kuota habis. Pindai initrd dan memori (tests/test_isolation_memory.py) dengan kontrol positif.
 
+- Fase 6b: tiap run memakai uid dan gid sendiri dari kumpulan 61000-61127 (peluncur mengalokasikan, uid dipakai ulang setelah destroy, uid yang sudah punya akun host dilewati); uid VM tidak berada di grup `bedrock` maupun `bedrock-ctl`. Soket bergrup `bedrock` lewat setgid pada direktori soket; log dimiliki uid run dan dibaca Monitor lewat grup. Pemisahan uid terbukti berdiri sendiri oleh tes yang memberi uid run A akses ke direktori run B (namespace sengaja dilonggarkan) dengan kontrol positif.
+
 ## 8. Yang belum dibuktikan (jangan dibaca sebagai klaim)
 - Belum ada review keamanan pihak luar, fuzzing berbasis cakupan (coverage-guided) pada kanal tamu-Broker, atau uji di host produksi: semua bukti berasal dari runner CI GitHub. Fuzzing berbasis properti (Hypothesis, deterministik) untuk Broker dan framing kanal ada sejak Fase 6a.
 - Satu uid VM untuk semua run; antar-run hanya dipisah namespace per unit.

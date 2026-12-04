@@ -51,7 +51,7 @@ def test_qemu_runs_as_isolated_hardened_user():
         vm.start("i1")
         assert wait_for(lambda: "i1" in vm._procs())
         pid = vm._procs()["i1"][0]
-        vm_uid = pwd.getpwnam("bedrock-vm").pw_uid
+        vm_uid = int(read("/var/lib/bedrock/run/i1/uid"))
         assert vm_uid != os.getuid()
         status = read(f"/proc/{pid}/status")
         assert re.search(rf"^Uid:\s+{vm_uid}\s+{vm_uid}\s+{vm_uid}\s+{vm_uid}$", status, re.M), status
@@ -250,7 +250,7 @@ def test_concurrent_runs_cannot_see_each_other():
         subprocess.run(["sudo", "-n", "sh", "-c", f"echo x > {shm_secret}"], check=True)
         out = subprocess.run(["ipcmk", "-M", "4096"], capture_output=True, text=True, check=True).stdout
         seg = out.split()[-1]
-        args = L.unit_args("c1", "128", L.IMG + "/vmlinuz", L.IMG + "/initramfs.gz", "")
+        args = L.unit_args("c1", "128", L.IMG + "/vmlinuz", L.IMG + "/initramfs.gz", "", uid=_run_uid("c1"))
         head = args[:args.index("--")]
         head = [a for a in head if not a.startswith("--unit=")] + ["--unit=bedrock-iso-probe", "--pipe", "--wait"]
         r = subprocess.run(["sudo", "-n", *head, "--", "/usr/bin/python3", "-c", ISOPROBE],
@@ -296,7 +296,7 @@ def test_qemu_unit_cannot_create_network_sockets():
     vm = SystemdQemuVM(KERNEL, INITRD)
     try:
         vm.create("n1")
-        args = L.unit_args("n1", "128", L.IMG + "/vmlinuz", L.IMG + "/initramfs.gz", "")
+        args = L.unit_args("n1", "128", L.IMG + "/vmlinuz", L.IMG + "/initramfs.gz", "", uid=_run_uid("n1"))
         head = args[:args.index("--")]
         head = [a for a in head if not a.startswith("--unit=")] + ["--unit=bedrock-net-probe", "--pipe", "--wait"]
         r = subprocess.run(["sudo", "-n", *head, "--", "/usr/bin/python3", "-c", NETPROBE],
@@ -320,5 +320,79 @@ def test_running_qemu_netns_has_only_loopback():
                            capture_output=True, text=True)
         names = [l.split(":")[0].strip() for l in r.stdout.splitlines()[2:]]
         assert names == ["lo"], (names, r.stderr)
+    finally:
+        cleanup(vm)
+
+UIDATTACK = r'''
+import errno, os, socket, sys
+run, pid = sys.argv[1], int(sys.argv[2])
+B = "/var/lib/bedrock/run/" + run
+def t(name, fn):
+    try:
+        fn()
+        print(name, "ALLOWED")
+    except OSError as e:
+        print(name, "DENIED" if e.errno in (errno.EACCES, errno.EPERM) else "ERR%d" % e.errno)
+def conn():
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(2)
+    try:
+        s.connect(B + "/sock/b.sock")
+    finally:
+        s.close()
+t("list_run_dir", lambda: os.listdir(B))
+t("read_uid", lambda: open(B + "/uid", "rb").read(1))
+t("read_log", lambda: open(B + "/serial.log", "rb").read(1))
+t("list_sock_dir", lambda: os.listdir(B + "/sock"))
+t("connect_sock", conn)
+t("kill", lambda: os.kill(pid, 0))
+t("read_environ", lambda: open("/proc/%d/environ" % pid, "rb").read(1))
+'''
+
+UIDKEYS = ("list_run_dir", "read_uid", "read_log", "list_sock_dir", "connect_sock", "kill", "read_environ")
+
+
+def _run_uid(run):
+    with open(f"/var/lib/bedrock/run/{run}/uid") as f:
+        return int(f.read().strip())
+
+
+def _uid_probe(uid, binds, target, pid):
+    props = [f"User={uid}", f"Group={uid}", "NoNewPrivileges=yes", "CapabilityBoundingSet=",
+             "PrivateTmp=yes", "TemporaryFileSystem=/var/lib/bedrock/run:ro",
+             "BindPaths=" + " ".join(f"/var/lib/bedrock/run/{b}" for b in binds)]
+    cmd = ["sudo", "-n", "systemd-run", "--pipe", "--wait", "--collect", "--quiet",
+           f"--unit=bedrock-uid-probe-{uid}-{target}"]
+    for p in props:
+        cmd += ["-p", p]
+    cmd += ["/usr/bin/python3", "-c", UIDATTACK, target, str(pid)]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    res = {}
+    for line in r.stdout.splitlines():
+        name, _, verdict = line.partition(" ")
+        if name in UIDKEYS:
+            res[name] = verdict
+    return res
+
+
+def test_each_run_gets_its_own_uid_and_uid_alone_blocks_cross_access():
+    vm = SystemdQemuVM(KERNEL, INITRD)
+    try:
+        pa = _start(vm, "u1")
+        pb = _start(vm, "u2")
+        ua, ub = _run_uid("u1"), _run_uid("u2")
+        assert ua != ub and 61000 <= ua < 61128 and 61000 <= ub < 61128, (ua, ub)
+        assert os.getuid() not in (ua, ub)
+        for pid, uid in ((pa, ua), (pb, ub)):
+            st = read(f"/proc/{pid}/status")
+            assert re.search(rf"^Uid:\s+{uid}\s+{uid}\s+{uid}\s+{uid}$", st, re.M), st
+            assert re.search(rf"^Gid:\s+{uid}\s+{uid}\s+{uid}\s+{uid}$", st, re.M), st
+        own = _uid_probe(ub, ["u2"], "u2", pb)   # kontrol positif: pemilik sendiri
+        assert own.get("read_log") == "ALLOWED", own
+        assert own.get("list_sock_dir") == "ALLOWED", own
+        assert own.get("connect_sock") == "ALLOWED", own
+        cross = _uid_probe(ua, ["u1", "u2"], "u2", pb)   # uid run A menyerang run B (namespace sengaja dilonggarkan)
+        assert len(cross) == len(UIDKEYS), cross
+        assert {k: v for k, v in cross.items() if v != "DENIED"} == {}, cross
     finally:
         cleanup(vm)

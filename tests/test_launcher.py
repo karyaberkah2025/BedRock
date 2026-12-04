@@ -21,9 +21,9 @@ def _split(args):
 
 def test_runs_as_separate_unprivileged_user():
     props, _ = _split(ARGS)
-    for p in ("User=bedrock-vm", "Group=bedrock", "NoNewPrivileges=yes", "CapabilityBoundingSet="):
+    for p in ("User=61000", "Group=61000", "NoNewPrivileges=yes", "CapabilityBoundingSet="):
         assert p in props
-
+    assert "Group=bedrock" not in props
 
 def test_kernel_enforced_resource_limits():
     props, _ = _split(ARGS)
@@ -100,3 +100,53 @@ def test_qemu_exposes_only_allowlisted_options():
         "file:/var/lib/bedrock/run/a/serial.log", "chardev:brk"]
     assert q[q.index("-chardev") + 1].startswith(
         "socket,id=brk,path=/var/lib/bedrock/run/a/sock/b.sock,server=on")
+
+
+def test_uid_per_run_props():
+    props, _ = _split(L.unit_args("a", "128", L.IMG + "/k", L.IMG + "/i", "", uid=61005))
+    for p in ("User=61005", "Group=61005", "SupplementaryGroups=kvm", "UMask=0007"):
+        assert p in props
+    assert "Group=bedrock" not in props
+
+
+def _fake_runs(tmp_path, uids):
+    for i, u in enumerate(uids):
+        d = tmp_path / f"r{i}"
+        d.mkdir()
+        (d / "created").write_text("")
+        (d / "uid").write_text(str(u))
+
+
+def test_alloc_uid_picks_lowest_free(tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "BASE", str(tmp_path))
+    assert L.alloc_uid() == 61000
+    _fake_runs(tmp_path, [61000, 61001, 61003])
+    assert L.alloc_uid() == 61002
+
+
+def test_alloc_uid_ignores_destroyed_and_skips_existing_accounts(tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "BASE", str(tmp_path))
+    d = tmp_path / "gone"
+    d.mkdir()
+    (d / "uid").write_text("61000")   # tanpa marker created = run sudah dihancurkan
+    assert L.alloc_uid() == 61000
+
+    def fake_getpwuid(u):
+        if u == 61000:
+            return object()
+        raise KeyError(u)
+
+    monkeypatch.setattr(L.pwd, "getpwuid", fake_getpwuid)
+    assert L.alloc_uid() == 61001
+
+
+def test_alloc_uid_exhaustion_exits(tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "BASE", str(tmp_path))
+    _fake_runs(tmp_path, range(L.UID_BASE, L.UID_BASE + L.UID_COUNT))
+    with pytest.raises(SystemExit):
+        L.alloc_uid()
+
+
+def test_uid_range_matches_service_guard():
+    from bedrock import service
+    assert (service.VM_UID_MIN, service.VM_UID_MAX) == (L.UID_BASE, L.UID_BASE + L.UID_COUNT)

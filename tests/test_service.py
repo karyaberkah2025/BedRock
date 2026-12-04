@@ -121,3 +121,9 @@ def test_truncated_ledger_refuses_boot(paths):
     os.truncate(os.path.join(paths[0], "ledger.jsonl"), 0)
     with pytest.raises(LedgerRolledBack):
         boot(paths)
+
+
+def test_refuses_to_run_as_per_run_vm_uid(paths, monkeypatch):
+    monkeypatch.setattr(os, "geteuid", lambda: 61005)
+    with pytest.raises(Insecure, match="uid VM"):
+        boot(paths)
