@@ -2,10 +2,14 @@ name: tlc
 on:
   workflow_dispatch:
   push:
-    paths: ['spec/**']
+    paths: ['spec/**', '.github/workflows/tlc.yml']
+permissions:
+  contents: read
+
 jobs:
   tlc:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -13,7 +17,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Download TLC
-        run: curl -sSL -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar
+        run: |
+          curl -sSL -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar
+          sha256sum tla2tools.jar
       - name: Run TLC
         working-directory: spec
-        run: java -cp ../tla2tools.jar tlc2.TLC -workers auto -config RunLifecycle.cfg RunLifecycle.tla
+        run: java -cp ../tla2tools.jar tlc2.TLC -workers 1 -config RunLifecycle.cfg RunLifecycle.tla
