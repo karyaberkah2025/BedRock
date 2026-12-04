@@ -1,8 +1,7 @@
 import json
-import os
 
 MAX_LINE = 1024
-DEFAULT_HANDLERS = {"ping": lambda args: os.environ.get("BEDROCK_CANARY", "pong")}
+DEFAULT_HANDLERS = {"ping": lambda args: "pong"}
 
 
 class Broker:
