@@ -44,11 +44,15 @@ def check_img(path):
     return real
 
 
+def vm_name(uid):
+    return f"bedrock-vm{uid - UID_BASE}"
+
+
 def unit_args(run, mem, kernel, initrd, extra, uid=UID_BASE):
     d = f"{BASE}/{run}"
     mem_i = int(mem)
     props = [
-        f"User={uid}", f"Group={uid}", "SupplementaryGroups=kvm", "UMask=0007",
+        f"User={vm_name(uid)}", f"Group={vm_name(uid)}", "SupplementaryGroups=kvm", "UMask=0007",
         "NoNewPrivileges=yes", f"MemoryMax={mem_i + 384}M", "TasksMax=32", "CPUQuota=100%",
         "LimitFSIZE=1073741824", "LimitCORE=0", "LimitNOFILE=512",
         f"RuntimeMaxSec={MAX_SECONDS}", "TimeoutStopSec=5", "Type=exec",
@@ -69,7 +73,7 @@ def unit_args(run, mem, kernel, initrd, extra, uid=UID_BASE):
         "-kernel", kernel, "-initrd", initrd,
         "-append", ("console=ttyS0 panic=-1 " + extra).strip(),
     ]
-    args = [SYSTEMD_RUN, f"--unit={PREFIX}{run}", "--collect", "--quiet"]
+    args = [SYSTEMD_RUN, f"--unit={PREFIX}{run}", "--collect"]
     for p in props:
         args += ["-p", p]
     return args + ["--"] + qemu
@@ -106,18 +110,14 @@ def alloc_uid():
         if uid in used:
             continue
         try:
-            pwd.getpwuid(uid)
-            continue
+            ok = (pwd.getpwuid(uid).pw_name == vm_name(uid)
+                  and grp.getgrgid(uid).gr_name == vm_name(uid))
         except KeyError:
-            pass
-        try:
-            grp.getgrgid(uid)
+            ok = False
+        if not ok:
             continue
-        except KeyError:
-            pass
         return uid
-    die(6, "tidak ada uid VM bebas")
-
+    die(6, "tidak ada uid VM bebas (akun kumpulan bedrock-vmN terpasang? jalankan deploy/install.sh)")
 
 def cmd_prep(run):
     check_run(run)
