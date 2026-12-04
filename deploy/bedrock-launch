@@ -136,7 +136,7 @@ def cmd_prep(run):
         os.mkdir(sock, 0o770)
         os.chown(sock, uid, gid)
         os.chmod(sock, 0o2770)
-        for name, mode, owner in (("serial.log", 0o666, uid), ("uid", 0o640, 0), ("created", 0o640, 0)):
+        for name, mode, owner in (("serial.log", 0o640, uid), ("uid", 0o640, 0), ("created", 0o640, 0)):
             fd = os.open(os.path.join(d, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
             os.fchown(fd, owner, gid)
             if name == "uid":
