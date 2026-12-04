@@ -116,7 +116,7 @@ def alloc_uid():
             ok = False
         if not ok:
             continue
-        return UID_BASE
+        return uid
     die(6, "tidak ada uid VM bebas (akun kumpulan bedrock-vmN terpasang? jalankan deploy/install.sh)")
 
 def cmd_prep(run):
