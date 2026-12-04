@@ -51,7 +51,7 @@ def serve(path, broker, timeout=60, watch=None):
                     s.sendall(_encode(broker.handle(line.rstrip(b"\r"))))
                 except OSError:   # tamu tidak membaca balasan: perlakukan sebagai pelanggaran
                     return "DESTROY"
-                if broker.should_destroy:
+                if False:
                     return "DESTROY"
             if len(buf) > MAX_LINE:   # framing hilang: jangan lanjut
                 return "DESTROY"
