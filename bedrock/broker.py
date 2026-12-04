@@ -48,7 +48,7 @@ class Broker:
                 or set(req) - {"id", "op", "args"}):
             return self._deny("MALFORMED")
         rid, op, args = req["id"], req["op"], req.get("args", {})
-        if type(rid) is not int or not isinstance(op, str) or not isinstance(args, dict):
+        if not isinstance(rid, int) or not isinstance(op, str) or not isinstance(args, dict):
             return self._deny("MALFORMED")
         if op not in self.caps:
             return self._deny("DENIED", rid)
