@@ -3,8 +3,6 @@ on:
   workflow_dispatch:
   push:
     paths: ['bedrock/**', 'tests/**', 'deploy/**', '.github/workflows/ci.yml', '.github/workflows/tlc.yml']
-permissions:
-  contents: read
 
 jobs:
   tests:
