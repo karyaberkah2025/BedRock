@@ -6,7 +6,7 @@ getent group bedrock >/dev/null || groupadd -r bedrock
 getent group bedrock-ctl >/dev/null || groupadd -r bedrock-ctl
 id bedrock-vm >/dev/null 2>&1 || useradd -r -M -s /usr/sbin/nologin -g bedrock bedrock-vm
 i=0
-while [ "$i" -lt 1 ]; do
+while [ "$i" -lt 128 ]; do
   uid=$((61000 + i))
   getent group "bedrock-vm$i" >/dev/null || groupadd -r -g "$uid" "bedrock-vm$i"
   id "bedrock-vm$i" >/dev/null 2>&1 || useradd -r -M -N -u "$uid" -g "$uid" -s /usr/sbin/nologin "bedrock-vm$i"
