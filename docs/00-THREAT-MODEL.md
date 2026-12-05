@@ -93,3 +93,5 @@ Hasil baseline terkini: lihat run CI terakhir di main (jumlah tes sengaja tidak 
 - I7: yang dicari hanya kunci induk, subkey, dan canary (di log serial, cmdline, environ QEMU, balasan Broker, isi initrd, dan memori proses QEMU termasuk RAM tamu). Rahasia lain yang bentuknya tak diketahui tidak dicari.
 - I9: perilaku saat guest melampaui MemoryMax atau TasksMax tidak dapat dipicu dari guest; batas itu lapisan cadangan yang nilainya dibuktikan, bukan perilakunya.
 - Eksploit kernel, KVM, QEMU, dan side channel perangkat keras di luar cakupan (bagian 3).
+
+- Kanal Monitor-tamu (Fase 7a): sebelum menyambung, Monitor memeriksa bahwa path soket adalah soket (bukan symlink) milik uid run, dan setelah tersambung memeriksa SO_PEERCRED sama dengan uid run; kegagalan = DESTROY. Ini menutup celah confused deputy pada rancangan awal (soket ada di direktori milik uid VM, sehingga QEMU yang dibobol bisa mengganti soketnya dengan symlink ke soket lain yang bisa dijangkau Monitor). Pemeriksaan hanya aktif pada driver dengan uid per-run (SystemdQemuVM); driver lama melewatinya.

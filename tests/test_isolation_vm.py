@@ -397,3 +397,18 @@ def test_each_run_gets_its_own_uid_and_uid_alone_blocks_cross_access():
         assert {k: v for k, v in cross.items() if v != "DENIED"} == {}, cross
     finally:
         cleanup(vm)
+\n
+def test_serve_refuses_socket_not_owned_by_the_run_uid():
+    from bedrock.broker import Broker
+    from bedrock.channel import serve
+    vm = SystemdQemuVM(KERNEL, INITRD, extra_cmdline="bedrock.scn=silent")
+    try:
+        _start(vm, "p1")
+        assert wait_for(lambda: os.path.exists(vm.sock_path("p1")))
+        uid = vm.run_uid("p1")
+        t0 = time.monotonic()
+        assert serve(vm.sock_path("p1"), Broker(["ping"]), 10, None, uid + 1) == "DESTROY"
+        assert time.monotonic() - t0 < 5
+        assert serve(vm.sock_path("p1"), Broker(["ping"]), 4, None, uid) == "TIMEOUT"
+    finally:
+        cleanup(vm)
