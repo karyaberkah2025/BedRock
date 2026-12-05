@@ -55,6 +55,7 @@ def test_qemu_runs_as_isolated_hardened_user():
         assert vm_uid != os.getuid()
         status = read(f"/proc/{pid}/status")
         assert re.search(rf"^Uid:\s+{vm_uid}\s+{vm_uid}\s+{vm_uid}\s+{vm_uid}$", status, re.M), status
+        assert re.search(rf"^Gid:\s+{vm_uid}\s+{vm_uid}\s+{vm_uid}\s+{vm_uid}$", status, re.M), status
         assert re.search(r"^NoNewPrivs:\s+1$", status, re.M), status
         assert re.search(r"^CapBnd:\s+0+$", status, re.M), status
         assert wait_for(lambda: re.search(r"^Seccomp:\s+2$", read(f"/proc/{pid}/status"), re.M)), status
