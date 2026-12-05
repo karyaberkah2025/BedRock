@@ -84,6 +84,8 @@ Hasil baseline terkini: lihat run CI terakhir di main (jumlah tes sengaja tidak 
 - Fase 6b: tiap run memakai uid dan gid sendiri dari kumpulan 61000-61127 (peluncur mengalokasikan, uid dipakai ulang setelah destroy, uid yang sudah punya akun host dilewati); uid VM tidak berada di grup `bedrock` maupun `bedrock-ctl`. Soket bergrup `bedrock` lewat setgid pada direktori soket; log dimiliki uid run dan dibaca Monitor lewat grup. Pemisahan uid terbukti berdiri sendiri oleh tes yang memberi uid run A akses ke direktori run B (namespace sengaja dilonggarkan) dengan kontrol positif.
 - Pengerasan CI: semua workflow memakai token baca-saja dan batas waktu; TLC diunduh dengan sha256 yang diverifikasi dan dijalankan -workers 1; tes kebijakan CI (tests/test_ci_policy.py) gagal bila aturan itu dicabut. Belum dipin: versi action (tag, bukan SHA commit) dan versi paket pip.
 
+- Pool uid per-run dibuat sebagai akun sistem bedrock-vm0 sampai bedrock-vm127 (uid 61000-61127) oleh deploy/install.sh karena systemd menolak User= numerik tanpa entri akun (217/USER); peluncur menolak mengalokasikan uid yang akunnya tidak ada.
+
 ## 8. Yang belum dibuktikan (jangan dibaca sebagai klaim)
 - Belum ada review keamanan pihak luar, fuzzing berbasis cakupan (coverage-guided) pada kanal tamu-Broker, atau uji di host produksi: semua bukti berasal dari runner CI GitHub. Fuzzing berbasis properti (Hypothesis, deterministik) untuk Broker dan framing kanal ada sejak Fase 6a.
 - uid per-run dialokasikan dari kumpulan 128 uid (61000-61127): paling banyak 128 run bersamaan; uid dipakai ulang setelah run dihancurkan.
