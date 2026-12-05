@@ -12,7 +12,7 @@ def run_supervised(monitor, run, broker, sock_path, timeout=60, watch=None):
     try:
         monitor.start(run)
         get_uid = getattr(monitor.driver, "run_uid", None)
-        uid = get_uid(run) if get_uid is not None else None
+        uid = None
         return serve(sock_path, broker, timeout, watch, uid)
     finally:
         monitor.finish(run)
