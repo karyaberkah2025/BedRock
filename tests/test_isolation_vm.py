@@ -397,7 +397,7 @@ def test_each_run_gets_its_own_uid_and_uid_alone_blocks_cross_access():
         assert {k: v for k, v in cross.items() if v != "DENIED"} == {}, cross
     finally:
         cleanup(vm)
-\n
+
 def test_serve_refuses_socket_not_owned_by_the_run_uid():
     from bedrock.broker import Broker
     from bedrock.channel import serve
