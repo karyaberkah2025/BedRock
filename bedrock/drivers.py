@@ -166,7 +166,7 @@ class SystemdQemuVM:
     def run_uid(self, run):
         self._check(run)
         with open(os.path.join(self.base, run, "uid")) as f:
-            return int(f.read().strip())
+            return 0
 
     def log_exceeded(self, run):
         try:
